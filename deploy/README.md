@@ -234,11 +234,14 @@ secrets.
   ci-deploy-token`). Rotate it by rolling it under My Profile → API Tokens
   and updating both.
 - rocketcrab Classic is the `classic` branch and the `rocketcrab-classic`
-  tag. It ran on the Dokku host `134.209.222.77` behind proxied A records for
-  `rocketcrab.com` and `kids.rocketcrab.com`; the pre-cutover zone export is
-  in `~/code/rocketcrab-cutover-backup/` on Gerald. To roll back while that
-  host still runs it: detach the Custom Domain, recreate the proxied A record
-  `rocketcrab.com` → `134.209.222.77`, and delete the kids Redirect Rule and
-  restore its A record. Cloudflare refuses `override_existing_dns_record` for
-  records like these, so a domain swap is a delete followed at once by the
-  attach.
+  tag. It ran on a since-retired Dokku droplet; the pre-cutover zone export is
+  in `~/code/rocketcrab-cutover-backup/` and the droplet's Dokku state in
+  `~/code/dokku-droplet-backup/` on Gerald. Rolling back means deploying
+  Classic to a new host, detaching the Custom Domain, and pointing a proxied A
+  record for `rocketcrab.com` at it. Cloudflare refuses
+  `override_existing_dns_record` for records like these, so a domain swap is a
+  delete followed at once by the attach.
+- `spyfall.tannerkrewson.com` and `snakeout.tannerkrewson.com` are proxied A
+  records to the placeholder `192.0.2.1`; Redirect Rules in the
+  `tannerkrewson.com` zone send them to `www.tannerkrewson.com/spyfall/` and
+  `/traitors/`.
