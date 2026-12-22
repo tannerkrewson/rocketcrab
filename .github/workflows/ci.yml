@@ -108,10 +108,10 @@ jobs:
           if-no-files-found: ignore
 
   # Deploys each Worker whose inputs changed since its live version, after
-  # the checks pass. The e2e job doesn't gate it (see PLAN.md).
+  # the checks and the browser tests pass.
   deploy:
     name: Deploy changed Workers
-    needs: checks
+    needs: [checks, e2e]
     if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     timeout-minutes: 15

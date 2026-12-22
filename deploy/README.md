@@ -46,10 +46,10 @@ the app origin and allows no workers.
 
 ## Deploying
 
-Pushes to `main` deploy themselves: after the CI checks pass, the `deploy`
-job runs `scripts/deploy-changed.mjs`, which deploys each Worker whose
-inputs changed since the commit its live version is tagged with, runtime
-first. Docs, tests and CI config never trigger a deploy, and the app Worker
+Pushes to `main` deploy themselves: after the CI checks and browser tests
+pass, the `deploy` job runs `scripts/deploy-changed.mjs`, which deploys each
+Worker whose inputs changed since the commit its live version is tagged with,
+runtime first. Docs, tests and CI config never trigger a deploy, and the app Worker
 is skipped when only the runtime changed: every app deploy restarts its
 Durable Objects, so live parties briefly reconnect signaling and the tunnel.
 A tab opened before a deploy reloads once when it can't load a page file

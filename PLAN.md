@@ -82,8 +82,6 @@ the README for local devices.
 
 ## Maintenance
 
-- Once the `e2e` job has stayed green on main for a few weeks, add it to
-  deploy's `needs` in `ci.yml`.
 - Only Chromium covers direct WebRTC in CI. Firefox on the GitHub runner
   gathers no ICE candidates, with or without STUN servers, so its parties run
   over the tunnel; `podman run --network=none` with the pinned Playwright image
