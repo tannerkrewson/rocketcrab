@@ -10,8 +10,15 @@ churn on upgrade), and need no paid always-on server.
 
 ## Open work
 
-- [ ] Verify the external game catalog in a coordinated multiplayer pass with
-      the uniform iframe sandbox enabled.
+- [ ] Play the external games on a real iPhone and Android phone. The
+      2026-12-21 audit played or joined them only in Chromium, in the same
+      iframe sandbox. Check Songless Party's sound and a correct guess, JKLM.fun
+      inside a party on desktop, Curvytron 2's frame rate on an older phone, and
+      how heavy BuddyBoardGames' ads are.
+- [ ] outofcontext.party (Raconteur, Redacted, Hodgepodge) answered our relay
+      with a Cloudflare challenge (HTTP 403) on 2026-12-21, although starts were
+      still recorded that day. Watch the Worker's `relay_upstream_error` logs. If
+      it persists, port Raconteur to Nova (GPL-3.0) or remove all three.
 - [ ] Verify identity persistence and the in-memory fallback in Safari Private
       Mode, including a suspend and reconnect with IndexedDB restricted.
       Desktop Playwright Chromium and WebKit cover the lobby with IndexedDB

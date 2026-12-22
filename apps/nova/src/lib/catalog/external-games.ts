@@ -637,12 +637,103 @@ const songless: ExternalCatalogGame = {
   },
 };
 
+const curvytron: ExternalCatalogGame = {
+  id: "curvytron",
+  name: "Curvytron 2",
+  author: "Tom32i",
+  basedOn: { game: "Achtung, die Kurve!" },
+  description:
+    "Steer a line that never stops growing, and don't hit a wall or anyone's trail. The last one alive wins the round. On a phone, turn it sideways and tap the left or right side to steer.",
+  displayUrlHref: "https://curvytron2.com/",
+  difficulty: "easy",
+  genres: [],
+  players: "2-10",
+  minPlayers: 2,
+  play: {
+    kind: "external",
+    frameOrigins: origins("https://curvytron2.com/"),
+    // One region for everyone, since rooms aren't shared between regions. The
+    // password keeps the room out of the site's public lobby list.
+    createRoom: async () => ({
+      url: `https://curvytron2.com/us-east/rocketcrab-${randomRoomId()}`,
+      password: randomRoomId(),
+    }),
+    joinUrl: (room, player) =>
+      rocketcrabUrl(roomField(room, "url"), player, {
+        params: { password: roomField(room, "password") },
+      }),
+  },
+};
+
+/** The first player to open a made-up room name hosts it. */
+function buddyBoardGame(
+  path: string,
+  listing: Pick<
+    ExternalCatalogGame,
+    "name" | "basedOn" | "description" | "difficulty" | "minPlayers" | "maxPlayers"
+  >,
+): ExternalCatalogGame {
+  // Its invite links carry UTF-8 text as base64.
+  const encode = (text: string) => btoa(String.fromCodePoint(...new TextEncoder().encode(text)));
+  return {
+    id: `buddyboardgames-${path}`,
+    author: "BuddyBoardGames",
+    displayUrlHref: "https://buddyboardgames.com/",
+    genres: [],
+    ...listing,
+    play: {
+      kind: "external",
+      frameOrigins: origins("https://buddyboardgames.com/"),
+      createRoom: async () => ({ code: `rc-${randomRoomId()}` }),
+      joinUrl: (room, player) =>
+        rocketcrabUrl(`https://buddyboardgames.com/${path}`, player, {
+          params: {
+            room: encode(roomField(room, "code")),
+            // It refuses names with emoji or other punctuation.
+            name: encode(player.name.replace(/[^\p{L}\p{M}\p{N} -]/gu, "").trim()),
+          },
+        }),
+    },
+  };
+}
+
+const buddyBoardGames: ExternalCatalogGame[] = [
+  buddyBoardGame("uno", {
+    name: "Uno",
+    basedOn: { game: "Uno", author: "Merle Robbins", bggId: 2223 },
+    description:
+      "Match the color or number on the pile, hit your friends with draw fours, and get rid of all your cards first. Don't forget to call Uno when you're down to one card.",
+    difficulty: "easy",
+    minPlayers: 2,
+    maxPlayers: 14,
+  }),
+  buddyBoardGame("yahtzee", {
+    name: "Yahtzee",
+    basedOn: { game: "Yahtzee", author: "Edwin S. Lowe", bggId: 2243 },
+    description:
+      "Roll five dice up to three times a turn, keep the ones you like, and fill your score sheet with straights, full houses and five of a kind. The highest total wins.",
+    difficulty: "medium",
+    minPlayers: 1,
+    maxPlayers: 8,
+  }),
+  buddyBoardGame("poker", {
+    name: "Poker",
+    description:
+      "Texas hold 'em with play chips. Bet, call or fold, bluff your friends, and take the pot with the best hand.",
+    difficulty: "hard",
+    minPlayers: 2,
+    maxPlayers: 6,
+  }),
+];
+
 export const EXTERNAL_GAMES: readonly ExternalCatalogGame[] = [
   beanbag,
   doodleguesser,
   letterderby,
   ...jklmGames,
   songless,
+  curvytron,
+  ...buddyBoardGames,
   fishbowl,
   justone,
   longwave,

@@ -23,8 +23,8 @@ function game(id: string) {
 }
 
 describe("external games data", () => {
-  it("lists every external game (19) with unique ids", () => {
-    expect(EXTERNAL_GAMES.length).toBe(19);
+  it("lists every external game (23) with unique ids", () => {
+    expect(EXTERNAL_GAMES.length).toBe(23);
     const ids = EXTERNAL_GAMES.map((entry) => entry.id);
     expect(new Set(ids).size).toBe(ids.length);
     expect(ids).toEqual(expect.arrayContaining(["qwiqwit", "netgamesio-avalon", "ooc-story"]));
@@ -203,6 +203,30 @@ describe("external room creation", () => {
     expect(externalFrameUrl(game("beanbag"), room, MARY)).toBe(
       "https://beanbag.joinity.site/?rocketcrab=true&name=Mary&ishost=false&room=LONDON",
     );
+  });
+
+  it("keeps Curvytron rooms private with a shared password", async () => {
+    const room = await game("curvytron").play.createRoom();
+    const url = new URL(externalFrameUrl(game("curvytron"), room, MARY));
+    expect(url.pathname).toMatch(/^\/us-east\/rocketcrab-[0-9a-f]{16}$/);
+    expect(url.searchParams.get("password")).toMatch(/^[0-9a-f]{16}$/);
+  });
+
+  it("encodes BuddyBoardGames invites and drops what it refuses in names", () => {
+    const url = new URL(
+      externalFrameUrl(
+        game("buddyboardgames-uno"),
+        { code: "rc-1" },
+        { name: "Zoë O'Neil 🦀", isHost: true },
+      ),
+    );
+    const decode = (key: string) =>
+      new TextDecoder().decode(
+        Uint8Array.from(atob(url.searchParams.get(key)!), (char) => char.codePointAt(0)!),
+      );
+    expect(url.pathname).toBe("/uno");
+    expect(decode("room")).toBe("rc-1");
+    expect(decode("name")).toBe("Zoë ONeil");
   });
 
   it("fishbowl renames the rocketcrab parameter to hideshare", () => {
