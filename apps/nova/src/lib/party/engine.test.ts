@@ -2136,6 +2136,59 @@ describe("party engine — external games, kick, and reload", () => {
     await settle(world);
   });
 
+  it("makes a fresh room at start when the one from the lobby may have expired", async () => {
+    const world = makeWorld();
+    const a = makePlayer(world, "a");
+    const b = makePlayer(world, "b");
+    let rooms = 0;
+    let online = true;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => {
+        if (!online) throw new Error("offline");
+        rooms += 1;
+        return Response.json({ roomId: `ROOM${rooms}-X` });
+      }),
+    );
+    const clock = vi.spyOn(performance, "now").mockReturnValue(0);
+    const roomOf = (player: Player) => {
+      const game = player.engine.getState().game;
+      return game?.kind === "external" ? game.room : null;
+    };
+    try {
+      const invite = await runCreate(a, world);
+      const { join, settled } = startJoin(b, world, invite);
+      await settled;
+      await join;
+      await settle(world);
+      await a.engine.selectGame({ kind: "external", gameId: "beanbag" });
+      await settle(world);
+      expect(roomOf(b)).toEqual({ code: "ROOM1" });
+
+      clock.mockReturnValue(120_000);
+      online = false;
+      a.engine.startGame();
+      await settle(world);
+      expect(a.engine.getState()).toMatchObject({ phase: "lobby", canStart: true });
+      expect(a.engine.getState().notices.at(-1)).toMatchObject({ code: "start-failed" });
+
+      online = true;
+      a.engine.startGame();
+      await settle(world);
+      for (const player of [a, b]) {
+        expect(player.engine.getState().phase).toBe("playing");
+        expect(player.engine.getState().switchingGame).toBe(false);
+        expect(roomOf(player)).toEqual({ code: "ROOM2" });
+      }
+    } finally {
+      clock.mockRestore();
+      vi.unstubAllGlobals();
+    }
+    await a.engine.leaveParty();
+    await b.engine.leaveParty();
+    await settle(world);
+  });
+
   it("replaces a running game and starts the next one for everyone", async () => {
     const world = makeWorld();
     const a = makePlayer(world, "a");

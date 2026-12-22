@@ -11,11 +11,48 @@ interface RelayEndpoint {
   url: string;
   /** GET endpoints are followed through redirects and answer { url }. */
   method: "POST" | "GET";
+  /** The games the endpoint serves, when the request's `body.game` picks one. */
+  games?: ReadonlySet<string>;
+  /** The JSON sent upstream; nothing else from the request is forwarded. */
+  body?: (game: string) => unknown;
 }
+
+const randomToken = () => crypto.randomUUID().replaceAll("-", "").slice(0, 16);
 
 const RELAY_ENDPOINTS = {
   "netgamesio-new": { url: "https://netgames.io/games/{urlId}/new", method: "GET" },
-  "ooc-rocketcrab": { url: "https://outofcontext.party/api/v1/rocketcrab", method: "POST" },
+  "ooc-rocketcrab": {
+    url: "https://outofcontext.party/api/v1/rocketcrab",
+    method: "POST",
+    games: new Set(["story", "redacted", "recipe"]),
+    body: (game) => ({ game, version: 1 }),
+  },
+  "jklm-room": {
+    url: "https://jklm.fun/api/startRoom",
+    method: "POST",
+    games: new Set(["bombparty", "popsauce"]),
+    body: (gameId) => ({
+      name: "Rocketcrab",
+      isPublic: false,
+      gameId,
+      creatorUserToken: randomToken(),
+    }),
+  },
+  "doodleguesser-room": {
+    url: "https://doodleguesser.com/api/room",
+    method: "POST",
+    body: () => ({ visibility: "private", totalRounds: 3, wordChoiceCount: 2, customWords: "" }),
+  },
+  "letterderby-room": {
+    url: "https://letterderby.com/api/rooms",
+    method: "POST",
+    body: () => ({ playerId: crypto.randomUUID() }),
+  },
+  "songless-room": {
+    url: "https://songless.info/api/party/rooms",
+    method: "POST",
+    body: () => ({ isPublic: false, chart: "US" }),
+  },
 } satisfies Record<string, RelayEndpoint>;
 
 export type RelayEndpointKey = keyof typeof RELAY_ENDPOINTS;
@@ -29,7 +66,6 @@ const NETGAMES_IDS = new Set([
   "onu-werewolf",
   "enigma",
 ]);
-const OOC_GAMES = new Set(["story", "redacted", "recipe"]);
 const REQUEST_BYTES = 1024;
 const RESPONSE_BYTES = 64 * 1024;
 const TIMEOUT_MS = 5_000;
@@ -62,7 +98,7 @@ export async function handleRelay(request: Request): Promise<Response> {
     return jsonError(400, "invalid_body", "body must be a JSON object");
   }
   const { endpoint, body, urlId } = envelope as Record<string, unknown>;
-  const entry =
+  const entry: RelayEndpoint | undefined =
     typeof endpoint === "string" && Object.hasOwn(RELAY_ENDPOINTS, endpoint)
       ? RELAY_ENDPOINTS[endpoint as RelayEndpointKey]
       : undefined;
@@ -78,14 +114,9 @@ export async function handleRelay(request: Request): Promise<Response> {
     url = url.replace("{urlId}", urlId);
   }
 
-  let postBody: string | undefined;
-  if (endpoint === "ooc-rocketcrab") {
-    const game =
-      typeof body === "object" && body !== null ? (body as { game?: unknown }).game : null;
-    if (typeof game !== "string" || !OOC_GAMES.has(game)) {
-      return jsonError(400, "invalid_params", "invalid endpoint params");
-    }
-    postBody = JSON.stringify({ game, version: 1 });
+  const game = (body as { game?: unknown } | null | undefined)?.game;
+  if (entry.games !== undefined && (typeof game !== "string" || !entry.games.has(game))) {
+    return jsonError(400, "invalid_params", "invalid endpoint params");
   }
 
   try {
@@ -96,7 +127,8 @@ export async function handleRelay(request: Request): Promise<Response> {
       // Workers reject "error"; a redirect comes back as a non-OK status instead.
       redirect: "manual",
       signal,
-      ...(postBody ? { headers: { "Content-Type": "application/json" }, body: postBody } : {}),
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(entry.body?.(String(game)) ?? {}),
     });
     if (!upstream.ok) {
       console.error({ event: "relay_upstream_error", endpoint, status: upstream.status });

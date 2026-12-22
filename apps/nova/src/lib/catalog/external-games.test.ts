@@ -23,8 +23,8 @@ function game(id: string) {
 }
 
 describe("external games data", () => {
-  it("lists every external game (13) with unique ids", () => {
-    expect(EXTERNAL_GAMES.length).toBe(13);
+  it("lists every external game (19) with unique ids", () => {
+    expect(EXTERNAL_GAMES.length).toBe(19);
     const ids = EXTERNAL_GAMES.map((entry) => entry.id);
     expect(new Set(ids).size).toBe(ids.length);
     expect(ids).toEqual(expect.arrayContaining(["qwiqwit", "netgamesio-avalon", "ooc-story"]));
@@ -167,7 +167,7 @@ describe("external room creation", () => {
     });
     expect(JSON.parse(String(fetchMock.mock.calls[0]![1]?.body))).toEqual({
       endpoint: "ooc-rocketcrab",
-      body: { game: "story", version: 1 },
+      body: { game: "story" },
     });
     fetchMock = relayReturning({ url: "https://netgames.io/games/avalon/ROOM-1" });
     expect(await game("netgamesio-avalon").play.createRoom()).toEqual({
@@ -177,6 +177,32 @@ describe("external room creation", () => {
       endpoint: "netgamesio-new",
       urlId: "avalon",
     });
+  });
+
+  it("turns each relay game's room code into its join page", async () => {
+    const fetchMock = relayReturning({ code: "AB12", roomCode: "WXYZ" });
+    const join = async (id: string) =>
+      externalFrameUrl(game(id), await game(id).play.createRoom(), MARY).split("?")[0];
+    expect(await join("doodleguesser")).toBe("https://doodleguesser.com/room/AB12");
+    expect(await join("letterderby")).toBe("https://letterderby.com/room/AB12");
+    expect(await join("songless")).toBe("https://songless.info/party/AB12");
+    expect(await join("jklm-popsauce")).toBe("https://jklm.fun/WXYZ");
+    expect(JSON.parse(String(fetchMock.mock.lastCall![1]?.body))).toEqual({
+      endpoint: "jklm-room",
+      body: { game: "popsauce" },
+    });
+    relayReturning({ error: "full" });
+    await expect(game("letterderby").play.createRoom()).rejects.toThrow(
+      "LetterDerby didn't return a room code.",
+    );
+  });
+
+  it("joins Beanbag by the word before the dash in its room id", async () => {
+    relayReturning({ roomId: "LONDON-Z3AD" });
+    const room = await game("beanbag").play.createRoom();
+    expect(externalFrameUrl(game("beanbag"), room, MARY)).toBe(
+      "https://beanbag.joinity.site/?rocketcrab=true&name=Mary&ishost=false&room=LONDON",
+    );
   });
 
   it("fishbowl renames the rocketcrab parameter to hideshare", () => {

@@ -27,7 +27,7 @@ async function errorCode(response: Response) {
 }
 
 function mockFetch(response: Response | Error) {
-  const fetchMock = vi.fn(() =>
+  const fetchMock = vi.fn((_url: RequestInfo | URL, _init?: RequestInit) =>
     response instanceof Error ? Promise.reject(response) : Promise.resolve(response),
   );
   vi.stubGlobal("fetch", fetchMock);
@@ -188,6 +188,27 @@ describe("external-game room relay", () => {
       redirect: "manual",
       signal: expect.any(AbortSignal),
     });
+  });
+
+  it("creates private rooms with fixed bodies and forwards only a listed game", async () => {
+    const fetchMock = mockFetch(Response.json({ roomCode: "ABCD" }));
+    const response = await relay({
+      endpoint: "jklm-room",
+      body: { game: "popsauce", isPublic: true, name: "x" },
+    });
+    expect(await response.json()).toEqual({ roomCode: "ABCD" });
+    const [url, init] = fetchMock.mock.calls[0]!;
+    expect(url).toBe("https://jklm.fun/api/startRoom");
+    expect(JSON.parse(String(init?.body))).toEqual({
+      name: "Rocketcrab",
+      isPublic: false,
+      gameId: "popsauce",
+      creatorUserToken: expect.stringMatching(/^[0-9a-f]{16}$/),
+    });
+    for (const body of [undefined, null, {}, { game: "story" }, { game: 1 }]) {
+      expect(await errorCode(await relay({ endpoint: "jklm-room", body }))).toBe("invalid_params");
+    }
+    expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
   it("wraps non-JSON upstream bodies", async () => {

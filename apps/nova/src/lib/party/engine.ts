@@ -1,5 +1,6 @@
 import type { TransferState } from "./engine-model";
 import type {
+  ExternalPartyGame,
   PartyEngineConfig,
   PartyEngineState,
   PartyPhase,
@@ -98,6 +99,9 @@ function sameRoom(
   const keys = Object.keys(a);
   return keys.length === Object.keys(b).length && keys.every((key) => a[key] === b[key]);
 }
+
+/** A room this new can't have expired; a game switch starts within it. */
+const FRESH_ROOM_MS = 10_000;
 
 const MAX_PARTY_LOG_ENTRIES = 200;
 
@@ -1166,6 +1170,8 @@ export class PartyEngine {
 
   private startRetryRemainingMs = 0;
   private cancelGameSwitch: (() => void) | null = null;
+  /** When this host created the external game's current room. */
+  private externalRoomCreatedAt = -Infinity;
   /** When this host asked the party to start, to time `game-ready`. */
   private startRequestedAt: number | null = null;
 
@@ -1233,6 +1239,7 @@ export class PartyEngine {
       if (this.state.phase !== phase) {
         throw new Error("The party changed while setting up the room. Try again.");
       }
+      this.externalRoomCreatedAt = performance.now();
       const announcement = { gameId, room, creatorMemberId: this.state.identity.memberId };
       await party.announceExternalRoom(announcement);
       if (this.state.party !== party || this.state.leaving) return;
@@ -1257,6 +1264,25 @@ export class PartyEngine {
       if (this.state.party !== party || this.state.leaving) return;
       throw new Error(`Couldn't set up ${game.name}: ${errorMessage(error)}`, { cause: error });
     }
+  }
+
+  /**
+   * Replace a room that may have expired in the lobby. Peers get the new room
+   * before the start request, which follows it on the same ordered channel.
+   */
+  private async renewExternalRoom(party: PartySession, selected: ExternalPartyGame): Promise<void> {
+    const game = findExternalGame(selected.gameId);
+    if (
+      !game?.play.emptyRoomsExpire ||
+      performance.now() - this.externalRoomCreatedAt < FRESH_ROOM_MS
+    ) {
+      return;
+    }
+    const room = await game.play.createRoom();
+    if (this.state.party !== party || this.state.game !== selected) return;
+    this.state.selectGame({ ...selected, room, creatorMemberId: this.state.identity.memberId });
+    await party.announceExternalRoom(this.externalAnnouncement());
+    this.externalRoomCreatedAt = performance.now();
   }
 
   reloadMyGame(): void {
@@ -1334,9 +1360,35 @@ export class PartyEngine {
       this.emit();
       return;
     }
+    const { party, game } = this.state;
     this.state.requestStart();
     this.startRequestedAt = performance.now();
     this.emit();
+    if (game?.kind !== "external") {
+      this.requestSessionStart();
+      return;
+    }
+    void this.renewExternalRoom(party, game).then(
+      () => {
+        if (this.state.party === party && this.state.phase === "starting") {
+          this.requestSessionStart();
+        }
+      },
+      (error: unknown) => {
+        if (this.state.party !== party || this.state.phase !== "starting") return;
+        this.stopGameSwitch();
+        this.state.timeOutStart();
+        this.addNotice(
+          "error",
+          "start-failed",
+          `Couldn't set up ${game.title}: ${errorMessage(error)}`,
+        );
+        this.emit();
+      },
+    );
+  }
+
+  private requestSessionStart(): void {
     this.state.session?.start();
     this.beginStartRetry();
     // The session's local "start" event flips the phase to playing.
@@ -1536,7 +1588,10 @@ export class PartyEngine {
           this.state.resetSource();
           this.state.verifyLocalSource(null);
           this.state.registerFrame(this.state.frameTickRate);
-          this.addNotice("info", "game-selected", `${title} has been selected for the party.`);
+          // A fresh room for the same game isn't a new pick.
+          if (current?.gameId !== event.gameId) {
+            this.addNotice("info", "game-selected", `${title} has been selected for the party.`);
+          }
         }
         this.emit();
         break;

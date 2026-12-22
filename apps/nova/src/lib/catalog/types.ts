@@ -64,6 +64,11 @@ export interface ExternalPlay {
   readonly connectOrigins?: readonly string[];
   /** Create a fresh room; failures are shown to the host. */
   createRoom(): Promise<ExternalRoom>;
+  /**
+   * The game deletes a room nobody is in within a minute or two, so the host
+   * makes a fresh one at start instead of using the one from the lobby.
+   */
+  readonly emptyRoomsExpire?: boolean;
   /** The frame URL for one player in `room`. */
   joinUrl(room: ExternalRoom, player: ExternalPlayer): string;
 }

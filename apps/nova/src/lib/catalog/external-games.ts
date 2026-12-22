@@ -1,5 +1,5 @@
 import type { ExternalCatalogGame } from "./types.ts";
-import { relayRequest } from "./relay.ts";
+import { relayRequest, type RelayEndpointKey } from "./relay.ts";
 import { joinRoomUrl, postJson, randomRoomId, rocketcrabUrl, roomField } from "./join-url.ts";
 
 /**
@@ -11,6 +11,23 @@ import { joinRoomUrl, postJson, randomRoomId, rocketcrabUrl, roomField } from ".
 
 function origins(displayUrlHref: string, ...extra: string[]): string[] {
   return [...new Set([new URL(displayUrlHref).origin, ...extra])];
+}
+
+/** Room creation through the relay for a game that answers with a short room code. */
+async function relayRoomCode(
+  site: string,
+  endpoint: RelayEndpointKey,
+  { game, field = "code" }: { game?: string; field?: string } = {},
+): Promise<string> {
+  const reply = await relayRequest<Record<string, unknown>>(
+    endpoint,
+    game === undefined ? {} : { body: { game } },
+  );
+  const code = reply[field];
+  if (typeof code !== "string" || code === "") {
+    throw new Error(`${site} didn't return a room code.`);
+  }
+  return code;
 }
 
 const fishbowl: ExternalCatalogGame = {
@@ -362,15 +379,9 @@ function outOfContextGame(
       kind: "external",
       frameOrigins: origins(origin + "/"),
       // The upstream returns no CORS headers, so use the scoped relay.
-      createRoom: async () => {
-        const { code } = await relayRequest<{ code?: string }>("ooc-rocketcrab", {
-          body: { game, version: 1 },
-        });
-        if (typeof code !== "string") {
-          throw new Error("outofcontext.party didn't return a room code.");
-        }
-        return { url: `${origin}/lobby/${code}` };
-      },
+      createRoom: async () => ({
+        url: `${origin}/lobby/${await relayRoomCode("outofcontext.party", "ooc-rocketcrab", { game })}`,
+      }),
       joinUrl: joinRoomUrl,
     },
   };
@@ -476,7 +487,162 @@ const qwiqwit: ExternalCatalogGame = {
   },
 };
 
+const beanbag: ExternalCatalogGame = {
+  id: "beanbag",
+  name: "Beanbag",
+  author: "Joinity",
+  description: `A bag of quick party games to play in one room. Make up believable lies
+        and spot the real fact in Fakeypedia, find out how well you know each
+        other in Hive Mind, think like everyone else in Main Stream, and more.
+        The host picks which one to play.`,
+  displayUrlHref: "https://beanbag.joinity.site/",
+  difficulty: "easy",
+  genres: ["drawing", "writing", "trivia"],
+  players: "3-12",
+  minPlayers: 2,
+  maxPlayers: 12,
+  play: {
+    kind: "external",
+    frameOrigins: origins("https://beanbag.joinity.site/"),
+    connectOrigins: ["https://bbserver.joinity.site"],
+    emptyRoomsExpire: true,
+    createRoom: async () => {
+      const { roomId } = await postJson<{ roomId?: string }>(
+        "https://bbserver.joinity.site/matchmake/create/beanbag",
+        {
+          name: "Rocketcrab",
+          avatar: JSON.stringify({ id: "4" }),
+          playerId: `p_${randomRoomId()}`,
+          lobbyLanguage: "en",
+        },
+      );
+      // "LONDON-Z3AD": players join by the word before the dash.
+      const code = roomId?.split("-")[0];
+      if (!code) throw new Error("Beanbag didn't return a room code.");
+      return { code };
+    },
+    joinUrl: (room, player) =>
+      rocketcrabUrl("https://beanbag.joinity.site/", player, {
+        params: { room: roomField(room, "code") },
+      }),
+  },
+};
+
+const doodleguesser: ExternalCatalogGame = {
+  id: "doodleguesser",
+  name: "DoodleGuesser",
+  author: "DoodleGuesser",
+  basedOn: { game: "Pictionary", author: "Robert Angel", bggId: 2281 },
+  description:
+    "One player picks a word and draws it while everyone else races to type the right guess. Take turns drawing until the last round.",
+  displayUrlHref: "https://doodleguesser.com/",
+  difficulty: "easy",
+  genres: ["drawing"],
+  minPlayers: 2,
+  maxPlayers: 8,
+  play: {
+    kind: "external",
+    frameOrigins: origins("https://doodleguesser.com/"),
+    createRoom: async () => ({
+      url: `https://doodleguesser.com/room/${await relayRoomCode("DoodleGuesser", "doodleguesser-room")}`,
+    }),
+    joinUrl: joinRoomUrl,
+  },
+};
+
+const letterderby: ExternalCatalogGame = {
+  id: "letterderby",
+  name: "LetterDerby",
+  author: "LetterDerby",
+  basedOn: {
+    game: "Wordle",
+    author: "Josh Wardle",
+    link: "https://www.nytimes.com/games/wordle/index.html",
+  },
+  description:
+    "Race your friends to the secret word. Everyone gets the same word and guesses at the same time, and you can watch each other's boards fill up. The host can change the word length, difficulty and number of rounds.",
+  displayUrlHref: "https://letterderby.com/",
+  difficulty: "easy",
+  genres: [],
+  minPlayers: 2,
+  maxPlayers: 12,
+  play: {
+    kind: "external",
+    frameOrigins: origins("https://letterderby.com/"),
+    createRoom: async () => ({
+      url: `https://letterderby.com/room/${await relayRoomCode("LetterDerby", "letterderby-room")}`,
+    }),
+    joinUrl: joinRoomUrl,
+  },
+};
+
+function jklmGame(
+  game: string,
+  listing: Pick<ExternalCatalogGame, "name" | "description" | "genres">,
+): ExternalCatalogGame {
+  return {
+    id: `jklm-${game}`,
+    author: "Elisée Maurer",
+    displayUrlHref: "https://jklm.fun/",
+    difficulty: "easy",
+    players: "2+",
+    minPlayers: 2,
+    ...listing,
+    play: {
+      kind: "external",
+      frameOrigins: origins("https://jklm.fun/"),
+      emptyRoomsExpire: true,
+      createRoom: async () => ({
+        url: `https://jklm.fun/${await relayRoomCode("JKLM.fun", "jklm-room", { game, field: "roomCode" })}`,
+      }),
+      joinUrl: joinRoomUrl,
+    },
+  };
+}
+
+const jklmGames: ExternalCatalogGame[] = [
+  jklmGame("bombparty", {
+    name: "BombParty",
+    description:
+      "A bomb goes around the circle. On your turn, type a word that contains the letters shown before it explodes. Run out of time and you lose a life. The last player standing wins.",
+    genres: [],
+  }),
+  jklmGame("popsauce", {
+    name: "PopSauce",
+    description:
+      "A fast pop culture quiz. Look at the picture or quote and type who or what it is before time runs out. The first player to 100 points wins.",
+    genres: ["trivia"],
+  }),
+];
+
+const songless: ExternalCatalogGame = {
+  id: "songless",
+  name: "Songless Party",
+  author: "Songless",
+  description: `Everyone hears the same second of a popular song, and the first to name
+        it scores. If nobody gets it, the clip gets longer and is worth fewer
+        points. Turn your sound on.`,
+  displayUrlHref: "https://songless.info/party",
+  difficulty: "easy",
+  genres: ["trivia"],
+  minPlayers: 2,
+  maxPlayers: 8,
+  play: {
+    kind: "external",
+    frameOrigins: origins("https://songless.info/"),
+    createRoom: async () => ({
+      url: `https://songless.info/party/${await relayRoomCode("Songless Party", "songless-room")}`,
+    }),
+    joinUrl: joinRoomUrl,
+  },
+};
+
 export const EXTERNAL_GAMES: readonly ExternalCatalogGame[] = [
+  beanbag,
+  doodleguesser,
+  letterderby,
+  ...jklmGames,
+  songless,
   fishbowl,
   justone,
   longwave,
