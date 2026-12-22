@@ -16,11 +16,6 @@ interface RelayEndpoint {
 const RELAY_ENDPOINTS = {
   "netgamesio-new": { url: "https://netgames.io/games/{urlId}/new", method: "GET" },
   "ooc-rocketcrab": { url: "https://outofcontext.party/api/v1/rocketcrab", method: "POST" },
-  "secret-hitler-netlify": {
-    url: "https://inspiring-hugle-c583a0.netlify.app/.netlify/functions/secretHitler",
-    method: "POST",
-  },
-  "werewolf-newroom": { url: "https://werewolf.uber.space/newRoom", method: "POST" },
 } satisfies Record<string, RelayEndpoint>;
 
 export type RelayEndpointKey = keyof typeof RELAY_ENDPOINTS;
@@ -29,8 +24,7 @@ const NETGAMES_ORIGIN = "https://netgames.io";
 const NETGAMES_IDS = new Set([
   "avalon",
   "love-letter",
-  "spyfall",
-  "secret-hitler",
+  "secret-sith",
   "codewords",
   "onu-werewolf",
   "enigma",

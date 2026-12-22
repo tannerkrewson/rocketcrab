@@ -499,13 +499,13 @@ describe("/$code", () => {
 });
 
 describe("external-game links", () => {
-  it("/transfer/werewolfnight starts a party with werewolf-night.com picked", async () => {
+  it("/transfer/qwiqwit starts a party with QwiqWit picked", async () => {
     updatePartyDisplayName("Ada");
-    const router = renderParty("/transfer/werewolfnight");
+    const router = renderParty("/transfer/qwiqwit");
     await waitFor(() =>
       expect(stubEngine.selectGame).toHaveBeenCalledWith({
         kind: "external",
-        gameId: "werewolfnight",
+        gameId: "qwiqwit",
       }),
     );
     expect(stubEngine.createParty).toHaveBeenCalledWith();

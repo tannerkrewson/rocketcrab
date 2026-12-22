@@ -2088,15 +2088,15 @@ describe("party engine — external games, kick, and reload", () => {
     await promise;
     const code = parseInviteFragment(new URL(a.engine.getState().inviteUrl!).hash)!.secret;
 
-    await a.engine.selectGame({ kind: "external", gameId: "protobowl" });
+    await a.engine.selectGame({ kind: "external", gameId: "qwiqwit" });
     await settle(world);
     const aState = a.engine.getState();
     expect(aState.phase).toBe("lobby");
     if (aState.game?.kind !== "external") throw new Error("expected an external game");
-    expect(aState.game.gameId).toBe("protobowl");
-    expect(aState.game.room.url).toContain("https://protobowl.com/");
+    expect(aState.game.gameId).toBe("qwiqwit");
+    expect(aState.game.room.url).toContain("https://www.qwiqwit.com/");
     expect(aState.game.creatorMemberId).toBe(a.memberId);
-    expect(aState.game.title).toBe("Protobowl");
+    expect(aState.game.title).toBe("QwiqWit");
     expect(aState.canStart).toBe(true);
 
     const { join: joinPromise, settled } = startJoin(b, world, code);
@@ -2109,7 +2109,7 @@ describe("party engine — external games, kick, and reload", () => {
     expect(bState.phase).toBe("lobby");
     expect(bState.game).toMatchObject({
       kind: "external",
-      gameId: "protobowl",
+      gameId: "qwiqwit",
       room: aState.game.room,
       // The room's creator joins as the external game's host, on every device.
       creatorMemberId: a.memberId,
@@ -2117,7 +2117,7 @@ describe("party engine — external games, kick, and reload", () => {
     expect(bState.canStart).toBe(true);
 
     // Picking the same game again makes a new room, and the joiner follows it.
-    await a.engine.selectGame({ kind: "external", gameId: "protobowl" });
+    await a.engine.selectGame({ kind: "external", gameId: "qwiqwit" });
     await settle(world);
     const roomOf = (player: Player) => {
       const game = player.engine.getState().game;
@@ -2153,11 +2153,11 @@ describe("party engine — external games, kick, and reload", () => {
     const states = () => [a.engine.getState(), b.engine.getState()];
     expect(states().map((state) => state.phase)).toEqual(["playing", "playing"]);
 
-    await a.engine.selectGame({ kind: "external", gameId: "protobowl" });
+    await a.engine.selectGame({ kind: "external", gameId: "qwiqwit" });
     await settle(world);
     for (const state of states()) {
       expect(state.phase).toBe("playing");
-      expect(state.game).toMatchObject({ kind: "external", gameId: "protobowl" });
+      expect(state.game).toMatchObject({ kind: "external", gameId: "qwiqwit" });
       expect(state.switchingGame).toBe(false);
     }
 

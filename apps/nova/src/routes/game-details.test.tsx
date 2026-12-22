@@ -189,7 +189,7 @@ describe("/game/:gameId — saved games and party selection", () => {
 
   it("selects an external game for the active party", async () => {
     stubs.mode = "lobby";
-    const router = renderAt("/game/werewolfnight");
+    const router = renderAt("/game/qwiqwit");
 
     const select = await screen.findByRole("button", { name: /select game/i });
     await userEvent.click(select);
@@ -197,7 +197,7 @@ describe("/game/:gameId — saved games and party selection", () => {
     await vi.waitFor(() =>
       expect(stubEngine.selectGame).toHaveBeenCalledWith({
         kind: "external",
-        gameId: "werewolfnight",
+        gameId: "qwiqwit",
       }),
     );
     await vi.waitFor(() => expect(router.state.location.pathname).toBe("/party"));
@@ -208,13 +208,13 @@ describe("/game/:gameId — saved games and party selection", () => {
     const notify = vi.spyOn(toast, "danger").mockImplementation(() => "");
     stubEngine.selectGame.mockRejectedValueOnce(new Error("The game service is unavailable."));
     try {
-      const router = renderAt("/game/werewolfnight?from=party-browse");
+      const router = renderAt("/game/qwiqwit?from=party-browse");
       const select = await screen.findByRole("button", { name: "Select game" });
       await userEvent.click(select);
       expect(notify).toHaveBeenCalledWith(
         "Couldn't select that game: The game service is unavailable.",
       );
-      expect(router.state.location.pathname).toBe("/game/werewolfnight");
+      expect(router.state.location.pathname).toBe("/game/qwiqwit");
       expect(select).toBeEnabled();
       expect(screen.getByRole("link", { name: "Back to category" })).toBeInTheDocument();
     } finally {
@@ -287,7 +287,7 @@ describe("/game/:gameId — saved games and party selection", () => {
   });
 
   it("offers a same-size primary Start-party CTA for external games outside a party", async () => {
-    renderAt("/game/werewolfnight");
+    renderAt("/game/qwiqwit");
 
     const start = await screen.findByRole("link", { name: "Start party" });
     expect(start.className).toContain("button--primary");

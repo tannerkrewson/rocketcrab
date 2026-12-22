@@ -309,25 +309,25 @@ describe("PartyPlayShell in-game chrome", () => {
     await userEvent.click(screen.getByRole("button", { name: /menu/i }));
     await userEvent.click(screen.getByRole("menuitem", { name: /browse games/i }));
     const browse = screen.getByRole("dialog", { name: "Pick a game" });
-    await userEvent.click(within(browse).getByRole("button", { name: /Trivia/ }));
-    await userEvent.click(within(browse).getByRole("button", { name: /Protobowl/ }));
+    await userEvent.click(within(browse).getByRole("button", { name: /Very simple/ }));
+    await userEvent.click(within(browse).getByRole("button", { name: /QwiqWit/ }));
 
-    const details = screen.getByRole("dialog", { name: "About Protobowl" });
+    const details = screen.getByRole("dialog", { name: "About QwiqWit" });
     expect(onSwitchGame).not.toHaveBeenCalled();
     await userEvent.click(within(details).getByRole("button", { name: "Switch game" }));
-    const confirmation = screen.getByRole("dialog", { name: "Switch to Protobowl?" });
+    const confirmation = screen.getByRole("dialog", { name: "Switch to QwiqWit?" });
     expect(onSwitchGame).not.toHaveBeenCalled();
     await userEvent.click(within(confirmation).getByRole("button", { name: "Cancel" }));
-    expect(screen.getByRole("dialog", { name: "About Protobowl" })).toBeInTheDocument();
+    expect(screen.getByRole("dialog", { name: "About QwiqWit" })).toBeInTheDocument();
     expect(onSwitchGame).not.toHaveBeenCalled();
 
     await userEvent.click(within(details).getByRole("button", { name: "Switch game" }));
     await userEvent.click(
-      within(screen.getByRole("dialog", { name: "Switch to Protobowl?" })).getByRole("button", {
+      within(screen.getByRole("dialog", { name: "Switch to QwiqWit?" })).getByRole("button", {
         name: "Switch game",
       }),
     );
-    expect(onSwitchGame).toHaveBeenCalledWith("protobowl");
+    expect(onSwitchGame).toHaveBeenCalledWith("qwiqwit");
   });
 
   it("lets a guest open a game from the in-game library", async () => {
@@ -335,9 +335,9 @@ describe("PartyPlayShell in-game chrome", () => {
     await userEvent.click(screen.getByRole("button", { name: /menu/i }));
     await userEvent.click(screen.getByRole("menuitem", { name: /browse games/i }));
     const browse = screen.getByRole("dialog", { name: "Pick a game" });
-    await userEvent.click(within(browse).getByRole("button", { name: /Trivia/ }));
-    await userEvent.click(within(browse).getByRole("button", { name: /Protobowl/ }));
-    const details = screen.getByRole("dialog", { name: "About Protobowl" });
+    await userEvent.click(within(browse).getByRole("button", { name: /Very simple/ }));
+    await userEvent.click(within(browse).getByRole("button", { name: /QwiqWit/ }));
+    const details = screen.getByRole("dialog", { name: "About QwiqWit" });
     expect(within(details).queryByRole("button", { name: "Switch game" })).not.toBeInTheDocument();
   });
 

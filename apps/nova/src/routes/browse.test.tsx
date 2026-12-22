@@ -32,7 +32,7 @@ describe("/browse", () => {
     expect(await screen.findByRole("heading", { name: "Games" })).toBeInTheDocument();
     expect(screen.getByTestId("browser-brand-row")).toHaveTextContent("rocketcrab.com");
     expect(screen.getByRole("link", { name: /My games/ })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: /Trivia/ })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Very simple/ })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /netgames\.io/ })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /All games/ })).not.toBeInTheDocument();
     expect(screen.queryByText("Drawphone")).not.toBeInTheDocument();
@@ -66,26 +66,26 @@ describe("/browse", () => {
     expect(screen.queryByRole("link", { name: /My games/ })).not.toBeInTheDocument();
   });
 
-  it("filters games by category box and shows only the list (Trivia)", async () => {
+  it("filters games by category box and shows only the list (Very simple)", async () => {
     renderAt("/browse");
-    await screen.findByRole("button", { name: /Trivia/ });
-    await userEvent.click(screen.getByRole("button", { name: /Trivia/ }));
+    await screen.findByRole("button", { name: /Very simple/ });
+    await userEvent.click(screen.getByRole("button", { name: /Very simple/ }));
 
-    expect(screen.getByText("Protobowl")).toBeInTheDocument();
-    expect(screen.queryByText("Drawphone")).not.toBeInTheDocument();
+    expect(screen.getByText("QwiqWit")).toBeInTheDocument();
+    expect(screen.queryByText("Avalon")).not.toBeInTheDocument();
     expect(screen.queryByRole("link", { name: /My games/ })).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: /back/i })).toBeInTheDocument();
   });
 
   it("returns to the category cards from an open category via the unified back", async () => {
     renderAt("/browse");
-    await screen.findByRole("button", { name: /Trivia/ });
-    await userEvent.click(screen.getByRole("button", { name: /Trivia/ }));
-    expect(screen.getByText("Protobowl")).toBeInTheDocument();
+    await screen.findByRole("button", { name: /Very simple/ });
+    await userEvent.click(screen.getByRole("button", { name: /Very simple/ }));
+    expect(screen.getByText("QwiqWit")).toBeInTheDocument();
 
     await userEvent.click(screen.getByRole("button", { name: /back/i }));
     expect(screen.getByRole("link", { name: /My games/ })).toBeInTheDocument();
-    expect(screen.queryByText("Protobowl")).not.toBeInTheDocument();
+    expect(screen.queryByText("QwiqWit")).not.toBeInTheDocument();
   });
 
   it("navigates home from the top-level back button", async () => {

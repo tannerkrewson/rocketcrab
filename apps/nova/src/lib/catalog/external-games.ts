@@ -1,5 +1,5 @@
-import type { ExternalCatalogGame, ExternalPlay } from "./types.ts";
-import { relayRequest, type RelayEndpointKey } from "./relay.ts";
+import type { ExternalCatalogGame } from "./types.ts";
+import { relayRequest } from "./relay.ts";
 import { joinRoomUrl, postJson, randomRoomId, rocketcrabUrl, roomField } from "./join-url.ts";
 
 /**
@@ -12,105 +12,6 @@ import { joinRoomUrl, postJson, randomRoomId, rocketcrabUrl, roomField } from ".
 function origins(displayUrlHref: string, ...extra: string[]): string[] {
   return [...new Set([new URL(displayUrlHref).origin, ...extra])];
 }
-
-/**
- * A game whose relay endpoint returns `{ gameCode }` and whose page takes
- * the code as one query parameter on a fixed URL.
- */
-function relayCodeGame(input: {
-  readonly frameOrigins: readonly string[];
-  readonly endpoint: RelayEndpointKey;
-  readonly base: string;
-  readonly param: string;
-  readonly label: string;
-}): ExternalPlay {
-  return {
-    kind: "external",
-    frameOrigins: input.frameOrigins,
-    // The endpoint sends no CORS headers, so create rooms through the edge relay.
-    createRoom: async () => {
-      const { gameCode } = await relayRequest<{ gameCode?: string }>(input.endpoint);
-      if (typeof gameCode !== "string") {
-        throw new Error(`${input.label} didn't return a game code.`);
-      }
-      return { code: gameCode };
-    },
-    joinUrl: (room, player) =>
-      rocketcrabUrl(input.base, player, { params: { [input.param]: roomField(room, "code") } }),
-  };
-}
-
-const protobowl: ExternalCatalogGame = {
-  id: "protobowl",
-  name: "Protobowl",
-  author: "Kevin Kwok",
-  description: "Quizbowl practice",
-  displayUrlHref: "https://protobowl.com/",
-  difficulty: "medium",
-  genres: ["trivia"],
-  players: "1+",
-  play: {
-    kind: "external",
-    frameOrigins: origins("https://protobowl.com/"),
-    createRoom: async () => ({ url: `https://protobowl.com/rocketcrab-${randomRoomId()}` }),
-    joinUrl: joinRoomUrl,
-  },
-};
-
-const setwithfriends: ExternalCatalogGame = {
-  id: "setwithfriends",
-  name: "Set with Friends",
-  author: "Eric Zhang & Cynthia Du",
-  basedOn: {
-    game: "Set",
-    author: "Marsha Falco",
-    link: "https://www.playmonster.com/product/set/",
-    bggId: 1198,
-  },
-  description: "Find the triplets!",
-  displayUrlHref: "https://setwithfriends.com/",
-  difficulty: "easy",
-  genres: [],
-  play: {
-    kind: "external",
-    frameOrigins: origins("https://setwithfriends.com/"),
-    connectOrigins: [
-      "https://www.googleapis.com",
-      "https://us-central1-setwithfriends.cloudfunctions.net",
-    ],
-    createRoom: async () => {
-      const roomName = `rocketcrab-${Math.random().toString(36).substring(8)}`;
-      const auth = await fetch(
-        "https://www.googleapis.com/identitytoolkit/v3/relyingparty/signupNewUser?key=AIzaSyCeKQ4rauZ_fq1rEIPJ8m5XfppwjtmTZBY",
-        {
-          method: "POST",
-          body: JSON.stringify({ returnSecureToken: true }),
-          headers: {
-            "content-type": "application/json",
-            referer: "https://setwithfriends.com/",
-          },
-        },
-      );
-      const { idToken } = (await auth.json()) as { idToken?: string };
-      if (typeof idToken !== "string") {
-        throw new Error("Set with Friends rejected the room request.");
-      }
-      const room = await fetch("https://us-central1-setwithfriends.cloudfunctions.net/createGame", {
-        method: "POST",
-        body: JSON.stringify({ data: { gameId: roomName, access: "private" } }),
-        headers: {
-          authorization: `Bearer ${idToken}`,
-          "content-type": "application/json",
-        },
-      });
-      if (!room.ok) {
-        throw new Error(`Set with Friends couldn't create the room (HTTP ${room.status}).`);
-      }
-      return { url: `https://setwithfriends.com/room/${roomName}` };
-    },
-    joinUrl: joinRoomUrl,
-  },
-};
 
 const fishbowl: ExternalCatalogGame = {
   id: "fishbowl",
@@ -166,7 +67,7 @@ const justone: ExternalCatalogGame = {
   basedOn: {
     game: "Just One",
     author: "Ludovic Roudy & Bruno Sautter",
-    link: "https://justone-the-game.com/?lang=en",
+    link: "https://www.rprod.com/en/games/just-one/",
     bggId: 254640,
   },
   description: `Just One is a cooperative party game in which you play
@@ -174,11 +75,14 @@ const justone: ExternalCatalogGame = {
         clue to help your teammate. Be unique, as all identical clues will be
         cancelled! Everyone writes one-word clues to help a guesser guess their
         mystery word. The catch: you can't show the guesser clues that two or
-        more people write.`,
+        more people write.
+
+        Enter your name when the game asks for it. If you cancel, you can only
+        watch.`,
   displayUrlHref: "https://just1.herokuapp.com/",
   difficulty: "easy",
   genres: [],
-  players: "1+",
+  players: "3+",
   pictures: [
     "https://i.imgur.com/KX3Sjsi.jpg",
     "https://i.imgur.com/dDu2mMg.jpg",
@@ -328,33 +232,10 @@ const netgamesioGames: ExternalCatalogGame[] = [
       "https://i.imgur.com/kTquWLO.jpg",
     ],
   }),
-  netgamesioGame("spyfall", {
-    name: "Spyfall",
+  netgamesioGame("secret-sith", {
+    name: "Secret Sith",
     description:
-      "There is a spy among you, and you have met to uncover them. You all share a piece of knowledge: the location of this strange meeting. All except the spy. Use this knowledge to weed the spy out, but don't let them discover your location or the consequences will be dire.",
-    basedOn: {
-      game: "Spyfall",
-      author: "Alexandr Ushan",
-      link: "https://www.cryptozoic.com/spyfall",
-      bggId: 166384,
-    },
-    difficulty: "medium",
-    genres: [],
-    players: "3+",
-    guideUrl: "https://www.ultraboardgames.com/spyfall/game-rules.php",
-    pictures: [
-      "https://i.imgur.com/yW8IO3b.jpg",
-      "https://i.imgur.com/qJas8PC.jpg",
-      "https://i.imgur.com/NWxJcDq.jpg",
-      "https://i.imgur.com/MiNe9cm.jpg",
-      "https://i.imgur.com/OIAwn6z.jpg",
-      "https://i.imgur.com/qVQv7RH.jpg",
-    ],
-  }),
-  netgamesioGame("secret-hitler", {
-    name: "Secret Hitler",
-    description:
-      "It is pre-war Germany, and the political fight between the Fascists and Liberals is raging. Each party wishes to enact policies in line with their own agenda; if they enact enough, then the country will be under their control. Although the Fascists are outnumbered, they also remain hidden, and none more hidden than Hitler himself. If Hitler is elected Chancellor after only a few Fascist policies are in effect, the Fascists will seize control immediately. The Liberals might have to play dirty in order to stop this, enacting Fascist policies to perform investigations, and even to make an assassination attempt on Hitler himself.",
+      "Secret Hitler with a Star Wars theme. The Loyalists and Separatists fight for political power in the Galactic Republic, and each side wants to enact its own policies. The Separatists are outnumbered but know each other, and one of them is the secret Sith. If the Sith is elected Chancellor once enough Separatist policies are in effect, the Separatists win on the spot. The host can switch to the original Secret Hitler theme when the game starts.",
     basedOn: {
       game: "Secret Hitler",
       author: "Goat, Wolf, & Cabbage LLC",
@@ -365,14 +246,7 @@ const netgamesioGames: ExternalCatalogGame[] = [
     genres: [],
     players: "5-10",
     guideUrl: "https://www.ultraboardgames.com/secret-hitler/game-rules.php",
-    pictures: [
-      "https://i.imgur.com/22vIUhH.jpg",
-      "https://i.imgur.com/T35jSu8.jpg",
-      "https://i.imgur.com/hp18Ixq.jpg",
-      "https://i.imgur.com/KKlKmM1.jpg",
-      "https://i.imgur.com/CvFWc9X.jpg",
-      "https://i.imgur.com/CNvGgbJ.jpg",
-    ],
+    pictures: ["https://i.imgur.com/T35jSu8.jpg", "https://i.imgur.com/KKlKmM1.jpg"],
   }),
   netgamesioGame("codewords", {
     name: "Codewords",
@@ -429,13 +303,13 @@ const netgamesioGames: ExternalCatalogGame[] = [
     basedOn: {
       game: "Decrypto",
       author: "Thomas Dagenais-Lespérance",
-      link: "https://iellousa.com/products/decrypto",
+      link: "https://www.scorpionmasque.com/en/decrypto",
       bggId: 225694,
     },
     difficulty: "hard",
     genres: [],
     players: "4+",
-    guideUrl: "https://www.ultraboardgames.com/enigma/game-rules.php",
+    guideUrl: "https://www.ultraboardgames.com/decrypto/game-rules.php",
     pictures: [
       "https://i.imgur.com/QYstRgP.jpg",
       "https://i.imgur.com/YgLUFYb.jpg",
@@ -586,7 +460,8 @@ const qwiqwit: ExternalCatalogGame = {
   donationUrlHref: "https://www.buymeacoffee.com/qwiqwit",
   difficulty: "easy",
   genres: [],
-  players: "3-25",
+  minPlayers: 3,
+  maxPlayers: 30,
   pictures: [
     "https://i.imgur.com/5mX4zf7.jpg",
     "https://i.imgur.com/cPZFcYr.jpg",
@@ -601,90 +476,11 @@ const qwiqwit: ExternalCatalogGame = {
   },
 };
 
-const secrethitlerDuc: ExternalCatalogGame = {
-  id: "secrethitler-duc",
-  name: "Secret Hitler",
-  author: "Duc Ngo Viet",
-  basedOn: {
-    game: "Secret Hitler",
-    author: "Goat, Wolf, & Cabbage LLC",
-    link: "https://www.secrethitler.com/",
-    bggId: 188834,
-  },
-  description:
-    "Secret Hitler is a social deduction game for 5-10 people about finding and stopping the Secret Hitler. Players are secretly divided into two teams: the liberals, who have a majority, and the fascists, who are hidden to everyone but each other. If the liberals can learn to trust each other, they have enough votes to control the elections and save the day. But the fascists will say whatever it takes to get elected, advance their agenda, and win the game.",
-  displayUrlHref: "https://secret-hitler.com/",
-  donationUrlText: "Buy ducci a coffee!",
-  donationUrlHref: "https://www.buymeacoffee.com/ducci",
-  guideUrl: "https://www.ultraboardgames.com/secret-hitler/game-rules.php",
-  pictures: [
-    "https://i.imgur.com/1WunWnQ.jpg",
-    "https://i.imgur.com/qGLaOnR.jpg",
-    "https://i.imgur.com/dZ0J1GS.jpg",
-    "https://i.imgur.com/W6T40Ot.jpg",
-  ],
-  difficulty: "hard",
-  genres: [],
-  players: "5-10",
-  minPlayers: 5,
-  maxPlayers: 10,
-  play: relayCodeGame({
-    frameOrigins: origins("https://secret-hitler.com/"),
-    endpoint: "secret-hitler-netlify",
-    base: "https://secret-hitler.com/",
-    param: "roomId",
-    label: "Secret Hitler",
-  }),
-};
-
-const werewolfnight: ExternalCatalogGame = {
-  id: "werewolfnight",
-  name: "werewolf-night.com",
-  author: "Duc Ngo Viet",
-  basedOn: {
-    game: "Mafia",
-    author: "Dimitry Davidoff",
-    link: "https://en.wikipedia.org/wiki/Mafia_(party_game)",
-    bggId: 925,
-  },
-  description: `Werewolf-night is an interactive deduction game for
-    two teams: the villagers and the werewolves.
-    While the villagers do not know who the werewolves are, the werewolves try to remain undiscovered
-    and eliminate one villager after the other.
-    one by one...`,
-  displayUrlHref: "https://werewolf-night.com/",
-  donationUrlText: "Buy ducci a coffee!",
-  donationUrlHref: "https://www.buymeacoffee.com/ducci",
-  guideUrl: "https://werewolf-night.com/roles",
-  pictures: [
-    "https://i.imgur.com/A7yqerc.jpg",
-    "https://i.imgur.com/He5amxk.jpg",
-    "https://i.imgur.com/96lH5JJ.jpg",
-    "https://i.imgur.com/17PUnb0.jpg",
-  ],
-  difficulty: "hard",
-  genres: [],
-  players: "5-16",
-  minPlayers: 5,
-  maxPlayers: 16,
-  play: relayCodeGame({
-    frameOrigins: origins("https://werewolf-night.com/"),
-    endpoint: "werewolf-newroom",
-    base: "https://werewolf-night.com/game",
-    param: "roomId",
-    label: "werewolf-night.com",
-  }),
-};
-
 export const EXTERNAL_GAMES: readonly ExternalCatalogGame[] = [
-  protobowl,
-  setwithfriends,
   fishbowl,
   justone,
   longwave,
   ...netgamesioGames,
   ...outOfContextGames,
   qwiqwit,
-  secrethitlerDuc,
-  werewolfnight,
 ];

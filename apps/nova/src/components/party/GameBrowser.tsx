@@ -45,6 +45,9 @@ export interface GameBrowserProps {
   inParty?: boolean;
 }
 
+/** A genre can lose its last listed game; don't offer an empty box. */
+const CATALOG_CATEGORIES = BROWSE_CATEGORIES.filter((box) => categoryCount(box, CATALOG_GAMES) > 0);
+
 type BrowseView = "mine" | "friends" | BrowseCategory["id"];
 
 function isBrowseView(value: string | null | undefined): value is BrowseView {
@@ -388,7 +391,7 @@ export function GameBrowser({
               onClick={() => setView("friends")}
             />
           ) : null}
-          {BROWSE_CATEGORIES.map((box) => (
+          {CATALOG_CATEGORIES.map((box) => (
             <CategoryCard
               key={box.id}
               emoji={box.emoji}

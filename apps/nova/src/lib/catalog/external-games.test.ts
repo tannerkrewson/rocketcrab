@@ -23,11 +23,11 @@ function game(id: string) {
 }
 
 describe("external games data", () => {
-  it("lists every external game (18) with unique ids", () => {
-    expect(EXTERNAL_GAMES.length).toBe(18);
+  it("lists every external game (13) with unique ids", () => {
+    expect(EXTERNAL_GAMES.length).toBe(13);
     const ids = EXTERNAL_GAMES.map((entry) => entry.id);
     expect(new Set(ids).size).toBe(ids.length);
-    expect(ids).toEqual(expect.arrayContaining(["protobowl", "netgamesio-avalon", "ooc-story"]));
+    expect(ids).toEqual(expect.arrayContaining(["qwiqwit", "netgamesio-avalon", "ooc-story"]));
   });
 
   it("has complete metadata, valid URLs, and a difficulty for every game", () => {
@@ -46,8 +46,8 @@ describe("external games data", () => {
   it("derives link text from the website and the player count from limits", () => {
     expect(displayUrlText(game("qwiqwit"))).toBe("qwiqwit.com");
     expect(displayUrlText(findCatalogGame("drawphone")!)).toBe("drawphone.tannerkrewson.com");
-    expect(playerCountText(game("werewolfnight"))).toBe("5-16");
-    expect(playerCountText({ ...game("werewolfnight"), players: undefined })).toBe("5–16");
+    expect(playerCountText(game("ooc-story"))).toBe("2+");
+    expect(playerCountText(game("qwiqwit"))).toBe("3–30");
   });
 
   it("files games under difficulty and genre, with no provider category", () => {
@@ -73,7 +73,6 @@ describe("external games data", () => {
     }
     // Games that create rooms with a direct fetch need connect-src.
     expect(CATALOG_CONNECT_ORIGINS).toContain("https://fishbowl-graphql.onrender.com");
-    expect(CATALOG_CONNECT_ORIGINS).toContain("https://www.googleapis.com");
   });
 });
 
@@ -113,8 +112,8 @@ describe("external room creation", () => {
   });
 
   it("derives URL rooms from random ids without a fetch", async () => {
-    expect((await game("protobowl").play.createRoom()).url).toMatch(
-      /^https:\/\/protobowl\.com\/rocketcrab-[0-9a-f]{16}$/,
+    expect((await game("qwiqwit").play.createRoom()).url).toMatch(
+      /^https:\/\/www\.qwiqwit\.com\/autojoin\/[0-9a-f]{16}$/,
     );
     expect((await game("justone").play.createRoom()).url).toMatch(
       /^https:\/\/just1\.herokuapp\.com\/room\/rocketcrab-[0-9a-f]{16}$/,
@@ -126,7 +125,7 @@ describe("external room creation", () => {
       "fetch",
       vi.fn(async () => ({ ok: false, status: 503 })),
     );
-    await expect(game("werewolfnight").play.createRoom()).rejects.toThrow(
+    await expect(game("ooc-story").play.createRoom()).rejects.toThrow(
       /relay request failed \(HTTP 503\)/,
     );
   });
@@ -180,18 +179,6 @@ describe("external room creation", () => {
     });
   });
 
-  it("keeps each relay game's join URL shape", async () => {
-    relayReturning({ gameCode: "XYZ9" });
-    const join = async (id: string) =>
-      game(id).play.joinUrl(await game(id).play.createRoom(), { name: "Al", isHost: true });
-    expect(await join("werewolfnight")).toBe(
-      "https://werewolf-night.com/game?rocketcrab=true&name=Al&ishost=true&roomId=XYZ9",
-    );
-    expect(await join("secrethitler-duc")).toBe(
-      "https://secret-hitler.com/?rocketcrab=true&name=Al&ishost=true&roomId=XYZ9",
-    );
-  });
-
   it("fishbowl renames the rocketcrab parameter to hideshare", () => {
     expect(
       game("fishbowl").play.joinUrl({ url: "https://fishbowl-game.com/game/abc/lobby" }, MARY),
@@ -215,16 +202,16 @@ describe("join URLs", () => {
 
   it("fails clearly when a room is missing a field", () => {
     expect(() => roomField({}, "code")).toThrow("The game room is missing its code.");
-    expect(() => game("werewolfnight").play.joinUrl({}, MARY)).toThrow(/missing its code/);
+    expect(() => game("ooc-story").play.joinUrl({}, MARY)).toThrow(/missing its url/);
   });
 
   it("refuses a room that points outside the game's site", () => {
-    expect(() =>
-      externalFrameUrl(game("protobowl"), { url: "https://evil.example/" }, MARY),
-    ).toThrow("Protobowl's room points outside the game's site.");
+    expect(() => externalFrameUrl(game("qwiqwit"), { url: "https://evil.example/" }, MARY)).toThrow(
+      "QwiqWit's room points outside the game's site.",
+    );
     expect(
-      externalFrameUrl(game("protobowl"), { url: "https://protobowl.com/rocketcrab-1" }, MARY),
-    ).toContain("https://protobowl.com/rocketcrab-1?");
+      externalFrameUrl(game("qwiqwit"), { url: "https://www.qwiqwit.com/autojoin/1" }, MARY),
+    ).toContain("https://www.qwiqwit.com/autojoin/1?");
   });
 
   it("randomRoomId returns 16 hex characters", () => {

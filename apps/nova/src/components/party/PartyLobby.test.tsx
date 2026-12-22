@@ -461,9 +461,9 @@ describe("PartyLobby", () => {
     await renderLobby(state);
     await userEvent.click(screen.getByRole("button", { name: /browse games/i }));
     expect(screen.queryByTestId("browser-brand-row")).not.toBeInTheDocument();
-    await userEvent.click(screen.getByRole("button", { name: /Trivia/ }));
-    const protobowl = await screen.findByRole("link", { name: /Protobowl/ });
-    expect(protobowl.getAttribute("href")).toBe("/game/protobowl?from=party-browse");
+    await userEvent.click(screen.getByRole("button", { name: /Very simple/ }));
+    const qwiqwit = await screen.findByRole("link", { name: /QwiqWit/ });
+    expect(qwiqwit.getAttribute("href")).toBe("/game/qwiqwit?from=party-browse");
   });
 
   it("tells joiners the party is waiting when it has no game — naming the host", async () => {

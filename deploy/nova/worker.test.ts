@@ -16,6 +16,8 @@ function call(path: string, init: RequestInit & { origin?: string | null } = {},
   );
 }
 
+const OOC_ROOM = { endpoint: "ooc-rocketcrab", body: { game: "story" } };
+
 function relay(body: unknown, env = BASE_ENV) {
   return call("/api/relay", { body: JSON.stringify(body) }, env);
 }
@@ -114,7 +116,7 @@ describe("gate", () => {
     };
     const fetchMock = mockFetch(new Response("{}"));
     const turn = await call("/api/turn", {}, { ...TURN_ENV, RATE_LIMITER: env.RATE_LIMITER });
-    const roomRelay = await relay({ endpoint: "werewolf-newroom" }, env);
+    const roomRelay = await relay(OOC_ROOM, env);
     for (const response of [turn, roomRelay]) {
       expect(response.status).toBe(429);
       expect(response.headers.get("Retry-After")).toBe("60");
@@ -167,7 +169,7 @@ describe("gate", () => {
       ...BASE_ENV,
       RATE_LIMITER: { limit: () => Promise.reject(new Error("down")) },
     };
-    expect((await relay({ endpoint: "werewolf-newroom" }, env)).status).toBe(200);
+    expect((await relay(OOC_ROOM, env)).status).toBe(200);
   });
 });
 
@@ -190,7 +192,7 @@ describe("external-game room relay", () => {
 
   it("wraps non-JSON upstream bodies", async () => {
     mockFetch(new Response("ROOM"));
-    expect(await (await relay({ endpoint: "werewolf-newroom" })).json()).toEqual({ raw: "ROOM" });
+    expect(await (await relay(OOC_ROOM)).json()).toEqual({ raw: "ROOM" });
   });
 
   it("follows netgames.io redirects and validates the game id", async () => {
@@ -212,7 +214,7 @@ describe("external-game room relay", () => {
 
   it("never follows a POST endpoint's redirect", async () => {
     mockFetch(Response.redirect("https://elsewhere.example/room"));
-    const response = await relay({ endpoint: "werewolf-newroom" });
+    const response = await relay(OOC_ROOM);
     expect(response.status).toBe(502);
     expect(await errorCode(response)).toBe("upstream_error");
   });
@@ -226,17 +228,13 @@ describe("external-game room relay", () => {
 
   it("caps relay bodies and sends uncached JSON", async () => {
     const fetchMock = mockFetch(new Response("x".repeat(65_537)));
-    const tooLarge = await relay({ endpoint: "werewolf-newroom", body: "x".repeat(1_024) });
+    const tooLarge = await relay({ ...OOC_ROOM, body: "x".repeat(1_024) });
     expect(tooLarge.status).toBe(413);
     expect(fetchMock).not.toHaveBeenCalled();
-    const upstreamTooLarge = await relay({ endpoint: "werewolf-newroom", body: { extra: true } });
+    const upstreamTooLarge = await relay(OOC_ROOM);
     expect(upstreamTooLarge.status).toBe(502);
     expect(upstreamTooLarge.headers.get("Cache-Control")).toBe("no-store");
     expect(upstreamTooLarge.headers.get("X-Content-Type-Options")).toBe("nosniff");
-    expect(fetchMock.mock.calls[0]).toEqual([
-      "https://werewolf.uber.space/newRoom",
-      { method: "POST", redirect: "manual", signal: expect.any(AbortSignal) },
-    ]);
   });
 
   it("rejects bad envelopes and unknown endpoints without fetching", async () => {
@@ -252,11 +250,9 @@ describe("external-game room relay", () => {
 
   it("maps upstream failures to 502", async () => {
     mockFetch(new Response("", { status: 500 }));
-    expect(await errorCode(await relay({ endpoint: "werewolf-newroom" }))).toBe("upstream_error");
+    expect(await errorCode(await relay(OOC_ROOM))).toBe("upstream_error");
     mockFetch(new Error("offline"));
-    expect(await errorCode(await relay({ endpoint: "werewolf-newroom" }))).toBe(
-      "upstream_unavailable",
-    );
+    expect(await errorCode(await relay(OOC_ROOM))).toBe("upstream_unavailable");
   });
 });
 

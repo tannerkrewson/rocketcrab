@@ -62,8 +62,8 @@ describe("fetchHostedNovaSource", () => {
 describe("selectCatalogGame", () => {
   it("creates a room for an external game", async () => {
     const engine = { selectGame: vi.fn(async () => {}) };
-    await selectCatalogGame(engine, findCatalogGame("protobowl")!);
-    expect(engine.selectGame).toHaveBeenCalledWith({ kind: "external", gameId: "protobowl" });
+    await selectCatalogGame(engine, findCatalogGame("qwiqwit")!);
+    expect(engine.selectGame).toHaveBeenCalledWith({ kind: "external", gameId: "qwiqwit" });
   });
 
   it("shares a hosted Nova game like a saved one", async () => {
