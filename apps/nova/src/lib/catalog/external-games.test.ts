@@ -23,8 +23,8 @@ function game(id: string) {
 }
 
 describe("external games data", () => {
-  it("lists every external game (23) with unique ids", () => {
-    expect(EXTERNAL_GAMES.length).toBe(23);
+  it("lists every external game (24) with unique ids", () => {
+    expect(EXTERNAL_GAMES.length).toBe(24);
     const ids = EXTERNAL_GAMES.map((entry) => entry.id);
     expect(new Set(ids).size).toBe(ids.length);
     expect(ids).toEqual(expect.arrayContaining(["qwiqwit", "netgamesio-avalon", "ooc-story"]));
@@ -227,6 +227,13 @@ describe("external room creation", () => {
     expect(url.pathname).toBe("/uno");
     expect(decode("room")).toBe("rc-1");
     expect(decode("name")).toBe("Zoë ONeil");
+  });
+
+  it("opens a Mario Kart 64 room without a name, which the site could refuse", async () => {
+    const room = await game("mario-kart-64").play.createRoom();
+    expect(externalFrameUrl(game("mario-kart-64"), room, MARY)).toMatch(
+      /^https:\/\/olivers\.tools\/kart\/\?room=[0-9a-f]{12}$/,
+    );
   });
 
   it("fishbowl renames the rocketcrab parameter to hideshare", () => {

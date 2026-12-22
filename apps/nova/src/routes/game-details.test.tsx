@@ -286,6 +286,12 @@ describe("/game/:gameId — saved games and party selection", () => {
     expect(stubEngine.leaveParty).toHaveBeenCalledTimes(1);
   });
 
+  it("says who runs a fan-made game", async () => {
+    renderAt("/game/mario-kart-64");
+    expect(await screen.findByRole("heading", { name: "Mario Kart 64" })).toBeInTheDocument();
+    expect(screen.getByText(/unofficial fan project made and run by olivers\.tools/)).toBeVisible();
+  });
+
   it("offers a same-size primary Start-party CTA for external games outside a party", async () => {
     renderAt("/game/qwiqwit");
 

@@ -409,6 +409,9 @@ export function BrowseGamePage() {
             {paragraph}
           </p>
         ))}
+        {prebuilt.notice ? (
+          <p className="text-sm leading-relaxed text-foreground/60">{prebuilt.notice}</p>
+        ) : null}
         {hasLinks ? (
           <div className="flex flex-wrap gap-x-5 gap-y-2 pt-1 text-sm font-semibold">
             {prebuilt.displayUrlHref ? (

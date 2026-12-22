@@ -31,6 +31,8 @@ export interface GameListing {
   readonly author: string;
   readonly basedOn?: GameBasedOn | null;
   readonly description: string;
+  /** Who runs the game and owns its content, shown with its details. */
+  readonly notice?: string;
   /** The game's own website, shown by its host name. */
   readonly displayUrlHref?: string;
   readonly donationUrlText?: string;

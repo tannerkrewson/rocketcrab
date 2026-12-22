@@ -726,6 +726,34 @@ const buddyBoardGames: ExternalCatalogGame[] = [
   }),
 ];
 
+const marioKart64: ExternalCatalogGame = {
+  id: "mario-kart-64",
+  name: "Mario Kart 64",
+  author: "Oliver Sauter",
+  description: `Race your friends in the browser, with touch controls on phones and
+        computer players filling the empty spots. The first player in the room
+        picks the tracks, and the next race starts on a timer.
+
+        It's a big download the first time, so use Wi-Fi if you can.`,
+  notice:
+    "This is an unofficial fan project made and run by olivers.tools. Rocketcrab doesn't host, own or control the game or its files. It isn't affiliated with or endorsed by Nintendo or rocketcrab. All trademarks and copyrights belong to their owners. The game may change or disappear at any time.",
+  displayUrlHref: "https://olivers.tools/kart/",
+  difficulty: "easy",
+  genres: [],
+  minPlayers: 2,
+  maxPlayers: 8,
+  play: {
+    kind: "external",
+    frameOrigins: origins("https://olivers.tools/"),
+    // Opening an unused room id creates a private room; ids are 6-12 characters.
+    createRoom: async () => ({ code: randomRoomId().slice(0, 12) }),
+    // No name: the site reserves each one worldwide and stops players whose name
+    // is taken, so let it pick.
+    joinUrl: (room) =>
+      `https://olivers.tools/kart/?${new URLSearchParams({ room: roomField(room, "code") })}`,
+  },
+};
+
 export const EXTERNAL_GAMES: readonly ExternalCatalogGame[] = [
   beanbag,
   doodleguesser,
@@ -733,6 +761,7 @@ export const EXTERNAL_GAMES: readonly ExternalCatalogGame[] = [
   ...jklmGames,
   songless,
   curvytron,
+  marioKart64,
   ...buddyBoardGames,
   fishbowl,
   justone,

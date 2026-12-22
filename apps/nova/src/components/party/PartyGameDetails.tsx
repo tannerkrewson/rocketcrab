@@ -103,6 +103,9 @@ function PrebuiltDetails({ game }: { game: CatalogGame }) {
         <ScreenshotCarousel images={game.pictures} gameName={game.name} />
       ) : null}
       <p className="whitespace-pre-line text-sm text-foreground/80">{game.description}</p>
+      {game.notice !== undefined ? (
+        <p className="text-sm text-foreground/60">{game.notice}</p>
+      ) : null}
       {players !== undefined ? (
         <p className="text-sm font-semibold text-foreground/60">{players} players</p>
       ) : null}
