@@ -1,9 +1,13 @@
-/** Exercise the runtime through a Nova-origin host: execution, reporting, lifecycle, and isolation. */
+/**
+ * Exercise the runtime through a Nova-origin host in each engine: execution,
+ * reporting, lifecycle, and isolation. Bootstrap validation, heartbeats and
+ * instance replacement are covered by apps/runtime's unit tests.
+ */
 import { expect, test } from "@playwright/test";
 import {
   NOVA_ORIGIN,
+  findRuntimeFrame,
   RUNTIME_ORIGIN,
-  clearHarnessEvents,
   fixture,
   gameState,
   harnessEvents,
@@ -12,306 +16,136 @@ import {
   runtimeInternals,
 } from "./runtime-helpers";
 
-test.describe("runtime bootstrap and game execution", () => {
-  test("a complete pasted HTML document starts and registers via nova.defineGame", async ({
-    page,
-  }) => {
-    await installHarness(page);
-    await loadGame(page, {
-      gameId: "game-hello",
-      gameSource: fixture("hello.html"),
-      gameTitle: "Host Title",
-    });
+test("a pasted HTML document starts, reloads into a clean frame, and is destroyed", async ({
+  page,
+}) => {
+  await installHarness(page);
+  await loadGame(page, {
+    gameId: "game-hello",
+    gameSource: fixture("hello.html"),
+    gameTitle: "Host Title",
+  });
+  const started = {
+    inlineClassic: true,
+    moduleRan: true,
+    registered: true,
+    novaVersion: 1,
+    bridgeVersion: 1,
+    bootCount: 1,
+  };
+  await expect.poll(() => gameState(page)).toMatchObject(started);
+  const registration = (await harnessEvents(page)).find((e) => e.type === "game.registration");
+  expect(registration?.title).toBe("Hello Game");
+  expect(registration?.gameVersion).toBe("1.0.0");
+  expect(registration?.gameId).toBe("game-hello");
 
-    const state = await gameState(page);
-    expect(state?.inlineClassic).toBe(true);
-    expect(state?.moduleRan).toBe(true);
-    expect(state?.registered).toBe(true);
-    expect(state?.novaVersion).toBe(1);
-    expect(state?.bridgeVersion).toBe(1);
+  const lifecycle = async () =>
+    (await harnessEvents(page)).filter((e) => e.type === "game.lifecycle").map((e) => e.event);
+  await page.evaluate(() =>
+    (window as unknown as { __harness: { reload(): void } }).__harness.reload(),
+  );
+  await expect.poll(lifecycle).toContain("reloaded");
+  // The boot count lives on the game's window, so a reused frame would show 2.
+  await expect.poll(() => gameState(page)).toMatchObject(started);
 
-    const events = await harnessEvents(page);
-    const registration = events.find((e) => e.type === "game.registration");
-    expect(registration?.title).toBe("Hello Game");
-    expect(registration?.gameVersion).toBe("1.0.0");
-    expect(registration?.gameId).toBe("game-hello");
+  // The runtime origin is shared by every game and must hold nothing of ours.
+  const runtime = findRuntimeFrame(page)!;
+  const stored = await runtime.evaluate(async () => ({
+    localStorageKeys: Object.keys(localStorage),
+    cookies: document.cookie,
+    indexedDbs: (await indexedDB.databases()).map((db) => db.name),
+    hasServiceWorker: navigator.serviceWorker.controller !== null,
+  }));
+  expect(stored).toEqual({
+    localStorageKeys: [],
+    cookies: "",
+    indexedDbs: [],
+    hasServiceWorker: false,
   });
 
-  test("a game can download a generated file", async ({ page }) => {
-    await installHarness(page);
-    await loadGame(page, {
-      gameId: "game-download",
-      gameSource: `<!doctype html>
-        <a id="export" download="scores.txt">Download scores</a>
-        <script>
-          document.getElementById("export").href = URL.createObjectURL(
-            new Blob(["Score: 10"], { type: "text/plain" }),
-          );
-        </script>`,
-    });
-
-    const downloadEvent = page.waitForEvent("download");
-    await page
-      .frameLocator(`iframe[src="${RUNTIME_ORIGIN}/"]`)
-      .frameLocator('iframe[title="game sandbox"]')
-      .getByRole("link", { name: "Download scores" })
-      .click();
-    const download = await downloadEvent;
-    expect(download.suggestedFilename()).toBe("scores.txt");
-    expect(await download.failure()).toBeNull();
-  });
-
-  test("remote dependencies run without rewriting", async ({ page }) => {
-    test.setTimeout(90_000);
-    await installHarness(page);
-    await loadGame(page, {
-      gameId: "game-remote",
-      gameSource: fixture("remote.html"),
-    });
-    await expect
-      .poll(async () => (await gameState(page))?.remoteDep, { timeout: 60_000 })
-      .toMatch(/^[0-9a-f-]{36}$/);
-  });
+  await page.evaluate(() =>
+    (window as unknown as { __harness: { destroy(): void } }).__harness.destroy(),
+  );
+  await expect.poll(lifecycle).toContain("destroyed");
+  const internals = await runtimeInternals(page);
+  expect(internals.hasFrame).toBe(false);
+  expect(internals.activeInstanceCount).toBe(0);
+  const hookGone = await runtime.evaluate(
+    () => (window as unknown as { __novaRuntime?: unknown }).__novaRuntime === undefined,
+  );
+  expect(hookGone).toBe(true);
 });
 
-test.describe("runtime diagnostics", () => {
-  test("runtime errors, rejections, and console entries appear in Nova", async ({ page }) => {
-    await installHarness(page);
-    await loadGame(page, {
-      gameId: "game-errors",
-      gameSource: fixture("errors.html"),
-    });
-
-    // Error and rejection events arrive independently; wait for both rather
-    // than assuming the first error means all diagnostics have arrived.
-    await expect
-      .poll(async () => {
-        const events = await harnessEvents(page);
-        return (
-          events.some(
-            (e) => e.type === "runtime.error" && String(e.message).includes("game exploded"),
-          ) &&
-          events.some(
-            (e) => e.type === "runtime.error" && String(e.message).includes("Unhandled rejection"),
-          ) &&
-          events.some(
-            (e) =>
-              e.type === "runtime.console" && String(e.message).includes("hello from the game"),
-          )
+test("a game can download a generated file", async ({ page }) => {
+  await installHarness(page);
+  await loadGame(page, {
+    gameId: "game-download",
+    gameSource: `<!doctype html>
+      <a id="export" download="scores.txt">Download scores</a>
+      <script>
+        document.getElementById("export").href = URL.createObjectURL(
+          new Blob(["Score: 10"], { type: "text/plain" }),
         );
-      })
-      .toBe(true);
-    const events = await harnessEvents(page);
-    const messages = events
-      .filter((e) => e.type === "runtime.error")
-      .map((e) => String(e.message ?? ""));
-    expect(messages.some((m) => m.includes("game exploded"))).toBe(true);
-    expect(messages.some((m) => m.includes("Unhandled rejection"))).toBe(true);
-
-    const consoleEvents = events.filter((e) => e.type === "runtime.console");
-    expect(consoleEvents.length).toBeGreaterThan(0);
-    expect(consoleEvents[0]?.message).toContain("hello from the game");
+      </script>`,
   });
+
+  const downloadEvent = page.waitForEvent("download");
+  await page
+    .frameLocator(`iframe[src="${RUNTIME_ORIGIN}/"]`)
+    .frameLocator('iframe[title="game sandbox"]')
+    .getByRole("link", { name: "Download scores" })
+    .click();
+  const download = await downloadEvent;
+  expect(download.suggestedFilename()).toBe("scores.txt");
+  expect(await download.failure()).toBeNull();
 });
 
-test.describe("runtime lifecycle controls", () => {
-  test("reload creates a clean frame", async ({ page }) => {
-    await installHarness(page);
-    await loadGame(page, {
-      gameId: "game-hello",
-      gameSource: fixture("hello.html"),
-    });
-    await expect.poll(async () => (await gameState(page))?.bootCount).toBe(1);
-
-    await page.evaluate(() =>
-      (window as unknown as { __harness: { reload(): void } }).__harness.reload(),
-    );
-    await expect
-      .poll(async () =>
-        (await harnessEvents(page)).some(
-          (e) => e.type === "game.lifecycle" && e.event === "reloaded",
-        ),
-      )
-      .toBe(true);
-    const state = await gameState(page);
-    expect(state?.bootCount).toBe(1);
-    expect(state?.moduleRan).toBe(true);
+test("remote dependencies run without rewriting", async ({ page }) => {
+  // Stand in for the CDN, so the test needs no internet access.
+  await page.route("https://cdn.jsdelivr.net/**", (route) =>
+    route.fulfill({
+      contentType: "text/javascript",
+      headers: { "access-control-allow-origin": "*" },
+      body: 'export const v4 = () => "from-cdn";',
+    }),
+  );
+  await installHarness(page);
+  await loadGame(page, {
+    gameId: "game-remote",
+    gameSource: fixture("remote.html"),
   });
-
-  test("destroy removes the frame and all listeners", async ({ page }) => {
-    await installHarness(page);
-    await loadGame(page, {
-      gameId: "game-hello",
-      gameSource: fixture("hello.html"),
-    });
-    await page.evaluate(() =>
-      (window as unknown as { __harness: { destroy(): void } }).__harness.destroy(),
-    );
-    await expect
-      .poll(async () =>
-        (await harnessEvents(page)).some(
-          (e) => e.type === "game.lifecycle" && e.event === "destroyed",
-        ),
-      )
-      .toBe(true);
-    const internals = await runtimeInternals(page);
-    expect(internals.hasFrame).toBe(false);
-    expect(internals.activeInstanceCount).toBe(0);
-    const runtime = page.frames().find((f) => f.url().startsWith(RUNTIME_ORIGIN));
-    const hookGone = await runtime!.evaluate(
-      () => (window as unknown as { __novaRuntime?: unknown }).__novaRuntime === undefined,
-    );
-    expect(hookGone).toBe(true);
-  });
-
-  test("ten consecutive restart cycles do not leak active message handlers", async ({ page }) => {
-    await installHarness(page);
-    for (let cycle = 0; cycle < 10; cycle += 1) {
-      await loadGame(page, {
-        gameId: `game-cycle-${cycle}`,
-        gameSource: fixture("hello.html"),
-      });
-      await page.evaluate(() =>
-        (window as unknown as { __harness: { destroy(): void } }).__harness.destroy(),
-      );
-      await expect.poll(async () => (await runtimeInternals(page)).activeInstanceCount).toBe(0);
-    }
-
-    await loadGame(page, {
-      gameId: "game-final",
-      gameSource: fixture("hello.html"),
-    });
-    await clearHarnessEvents(page);
-    await page.evaluate(() =>
-      (window as unknown as { __harness: { ping(): void } }).__harness.ping(),
-    );
-    await expect
-      .poll(async () => (await harnessEvents(page)).filter((e) => e.type === "pong").length)
-      .toBe(1);
-
-    const internals = await runtimeInternals(page);
-    expect(internals.activeInstanceCount).toBe(1);
-    expect((internals.outgoingTypes as string[]).filter((t) => t === "runtime.ready")).toHaveLength(
-      1,
-    );
-    expect((internals.outgoingTypes as string[]).filter((t) => t === "runtime.error")).toHaveLength(
-      0,
-    );
-  });
-
-  test("heartbeat keeps the shell informed of a live runtime", async ({ page }) => {
-    await installHarness(page);
-    await loadGame(page, {
-      gameId: "game-hello",
-      gameSource: fixture("hello.html"),
-    });
-    await page.evaluate(() =>
-      (window as unknown as { __harness: { ping(): void } }).__harness.ping(),
-    );
-    await expect
-      .poll(async () => (await harnessEvents(page)).some((e) => e.type === "pong"))
-      .toBe(true);
-    expect((await harnessEvents(page)).some((e) => e.type === "runtime.ready")).toBe(true);
-  });
+  await expect.poll(async () => (await gameState(page))?.remoteDep).toBe("from-cdn");
 });
 
-test.describe("cross-origin isolation", () => {
-  test("malicious game cannot reach the host origin or disable the stop control", async ({
-    page,
-  }) => {
-    await installHarness(page);
-    await loadGame(page, {
-      gameId: "game-malicious",
-      gameSource: fixture("malicious.html"),
-    });
-    await expect.poll(async () => (await gameState(page))?.malicious).toBeTruthy();
-    const m = (await gameState(page))?.malicious as Record<string, string>;
-    expect(m.topDom).toContain("blocked");
-    expect(m.topStorage).toContain("blocked");
-    expect(m.topNav).toContain("blocked");
-    expect(m.disableStop).toContain("blocked");
-    expect(m.runtimePageDom).toBe(true); // same-origin with the runtime page
-    expect(page.url()).toBe(NOVA_ORIGIN + "/");
+test("runtime errors, rejections, and console entries appear in Nova", async ({ page }) => {
+  await installHarness(page);
+  await loadGame(page, {
+    gameId: "game-errors",
+    gameSource: fixture("errors.html"),
   });
 
-  test("runtime origin holds no host secrets", async ({ page }) => {
-    await installHarness(page);
-    await loadGame(page, {
-      gameId: "game-hello",
-      gameSource: fixture("hello.html"),
-    });
-    const runtime = page.frames().find((f) => f.url().startsWith(RUNTIME_ORIGIN));
-    expect(runtime).toBeDefined();
-    const secrets = await runtime!.evaluate(async () => {
-      const dbs = "indexedDB" in window ? await indexedDB.databases() : [];
-      return {
-        localStorageKeys: Object.keys(localStorage),
-        cookies: document.cookie,
-        indexedDbs: dbs.map((db) => db.name),
-        hasServiceWorker: navigator.serviceWorker.controller !== null,
-      };
-    });
-    expect(secrets.localStorageKeys).toEqual([]);
-    expect(secrets.cookies).toBe("");
-    expect(secrets.indexedDbs).toEqual([]);
-    expect(secrets.hasServiceWorker).toBe(false);
-  });
+  // The reports arrive independently, in any order.
+  const reports = async () =>
+    (await harnessEvents(page)).map((e) => `${String(e.type)}: ${String(e.message)}`).join("\n");
+  await expect.poll(reports).toMatch(/^runtime\.error: .*game exploded/m);
+  await expect.poll(reports).toMatch(/^runtime\.error: .*Unhandled rejection/m);
+  await expect.poll(reports).toMatch(/^runtime\.console: .*hello from the game/m);
+});
 
-  test("a bootstrap from a non-main origin is rejected", async ({ page }) => {
-    await page.goto(RUNTIME_ORIGIN + "/");
-    // Try the bootstrap from the runtime page itself (origin 2723, not 2722).
-    await page.evaluate(() => {
-      const channel = new MessageChannel();
-      (
-        window as unknown as {
-          postMessage(message: unknown, origin: string, transfer: Transferable[]): void;
-        }
-      ).postMessage(
-        {
-          version: 1,
-          runtimeInstanceId: "evil-1",
-          messageId: "m",
-          sentAt: Date.now(),
-          type: "runtime.bootstrap",
-          gameId: "evil",
-          gameSource: "<html></html>",
-          player: { memberId: "m", displayName: "Evil" },
-        },
-        window.location.origin,
-        [channel.port2],
-      );
-    });
-    await page.waitForTimeout(500);
-    const internals = await page.evaluate(() => {
-      const api = (
-        window as unknown as {
-          __runtimeApi?: { activeInstanceCount(): number; hasFrame(): boolean };
-        }
-      ).__runtimeApi;
-      return api ? { count: api.activeInstanceCount(), hasFrame: api.hasFrame() } : null;
-    });
-    expect(internals?.count).toBe(0);
-    expect(internals?.hasFrame).toBe(false);
+test("malicious game cannot reach the host origin or disable the stop control", async ({
+  page,
+}) => {
+  await installHarness(page);
+  await loadGame(page, {
+    gameId: "game-malicious",
+    gameSource: fixture("malicious.html"),
   });
-
-  test("malformed and unsupported bootstrap messages are rejected", async ({ page }) => {
-    await page.goto(RUNTIME_ORIGIN + "/");
-    await page.evaluate(() => {
-      const win = window as unknown as {
-        postMessage(message: unknown, origin: string, transfer: Transferable[]): void;
-      };
-      win.postMessage({ garbage: true }, window.location.origin, []);
-      const channel = new MessageChannel();
-      win.postMessage({ version: 1, type: "runtime.ping" }, window.location.origin, [
-        channel.port2,
-      ]);
-    });
-    await page.waitForTimeout(500);
-    const internals = await page.evaluate(() => {
-      const api = (window as unknown as { __runtimeApi?: { activeInstanceCount(): number } })
-        .__runtimeApi;
-      return api ? api.activeInstanceCount() : null;
-    });
-    expect(internals).toBe(0);
-  });
+  await expect.poll(async () => (await gameState(page))?.malicious).toBeTruthy();
+  const m = (await gameState(page))?.malicious as Record<string, string>;
+  expect(m.topDom).toContain("blocked");
+  expect(m.topStorage).toContain("blocked");
+  expect(m.topNav).toContain("blocked");
+  expect(m.disableStop).toContain("blocked");
+  expect(m.runtimePageDom).toBe(true); // same-origin with the runtime page
+  expect(page.url()).toBe(NOVA_ORIGIN + "/");
 });

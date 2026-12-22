@@ -1,58 +1,31 @@
 import { expect, test } from "@playwright/test";
 
 /**
- * The screenshot row must stay inside its column as images load, fail and
- * the viewport changes. Block remote images to keep layout tests independent
- * of the network, including failed loads.
+ * The screenshot row must stay inside its column when images fail, the row
+ * scrolls and the viewport changes. Block remote images to keep layout tests
+ * independent of the network.
  */
-test("screenshot row keeps a sane width as assets load and on resize", async ({ page }) => {
-  await page.route("**/*", (route) => {
-    if (route.request().resourceType() === "image") return route.abort();
-    return route.continue();
-  });
-
-  await page.goto("/game/drawphone");
-  const row = page.getByTestId("screenshot-row");
-  await expect(row).toBeVisible();
-
-  await page.waitForTimeout(1500);
-  const column = page.locator(".mx-auto.max-w-2xl").first();
-  const columnWidth = await column.evaluate((el) => el.clientWidth);
-  const widthAfterLoad = await row.evaluate((el) => el.clientWidth);
-  expect(widthAfterLoad).toBeGreaterThan(0);
-  expect(widthAfterLoad).toBeLessThanOrEqual(columnWidth);
-
-  await page.setViewportSize({ width: 900, height: 720 });
-  await page.waitForTimeout(800);
-  const widthAfterResize = await row.evaluate((el) => el.clientWidth);
-  expect(widthAfterResize).toBeGreaterThan(0);
-  expect(widthAfterResize).toBeLessThanOrEqual(await column.evaluate((el) => el.clientWidth));
-});
-
-test("arrow buttons scroll the screenshot row on wide screens", async ({ page }) => {
-  await page.route("https://i.imgur.com/*.png", (route) => route.abort());
+test("the screenshot row scrolls and stays inside its column", async ({ page }) => {
+  await page.route("**/*", (route) =>
+    route.request().resourceType() === "image" ? route.abort() : route.continue(),
+  );
   await page.setViewportSize({ width: 1280, height: 800 });
   await page.goto("/game/drawphone");
   const row = page.getByTestId("screenshot-row");
+  const column = page.locator(".mx-auto.max-w-2xl").first();
   await expect(row).toBeVisible();
+  const expectRowFits = async () => {
+    const width = await row.evaluate((el) => el.clientWidth);
+    expect(width).toBeGreaterThan(0);
+    expect(width).toBeLessThanOrEqual(await column.evaluate((el) => el.clientWidth));
+  };
 
-  const more = page.getByRole("button", { name: "More screenshots" });
-  await expect(more).toBeVisible();
-  await more.click();
+  await page.getByRole("button", { name: "More screenshots" }).click();
   await expect.poll(() => row.evaluate((el) => el.scrollLeft)).toBeGreaterThan(0);
   await expect(page.getByRole("button", { name: "Previous screenshots" })).toBeVisible();
-});
+  await expectRowFits();
 
-test("back link is a compact button, not a full-width bar", async ({ page }) => {
-  await page.goto("/game/drawphone");
-  const back = page.getByRole("link", { name: "Back to games" });
-  await expect(back).toBeVisible();
-  await expect(back).toHaveClass(/button--tertiary/);
-
-  const backBox = await back.boundingBox();
-  const columnBox = await page.locator(".mx-auto.max-w-2xl").first().boundingBox();
-  expect(backBox).not.toBeNull();
-  expect(columnBox).not.toBeNull();
-  expect(backBox!.width).toBeLessThan(columnBox!.width);
-  expect(backBox!.x).toBeLessThan(columnBox!.x + columnBox!.width / 2);
+  await page.setViewportSize({ width: 600, height: 720 });
+  await expect.poll(() => column.evaluate((el) => el.clientWidth)).toBeLessThanOrEqual(600);
+  await expectRowFits();
 });

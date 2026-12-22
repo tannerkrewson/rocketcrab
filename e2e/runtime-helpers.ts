@@ -33,18 +33,13 @@ export async function installHarness(page: Page): Promise<void> {
     document.body.appendChild(container);
 
     const events: Array<Record<string, unknown>> = [];
-    const state: Record<string, unknown> = { ready: false, unresponsive: false, missedPongs: 0 };
+    const state: Record<string, unknown> = { ready: false };
     let iframe: HTMLIFrameElement | null = null;
     let port: MessagePort | null = null;
 
     function handle(data: unknown): void {
       const msg = (data ?? {}) as { type?: string };
       if (!msg.type) return;
-      if (msg.type === "runtime.pong") {
-        state.missedPongs = 0;
-        events.push({ type: "pong" });
-        return;
-      }
       events.push({ ...msg });
       if (msg.type === "runtime.ready") {
         state.ready = true;
@@ -127,25 +122,13 @@ export async function installHarness(page: Page): Promise<void> {
       });
     }
 
-    function ping(): void {
-      port?.postMessage({
-        version: 1,
-        runtimeInstanceId: "runtime",
-        messageId: crypto.randomUUID(),
-        sentAt: Date.now(),
-        type: "runtime.ping",
-      });
-    }
-
     (window as unknown as { __harness: unknown }).__harness = {
       events,
       state,
       bootstrap,
       reload,
       destroy,
-      ping,
       getEvents: () => events,
-      clearEvents: () => events.splice(0, events.length),
       getState: () => ({ ...state }),
     };
   });
@@ -174,12 +157,6 @@ export async function harnessEvents(page: Page): Promise<Array<Record<string, un
     (
       window as unknown as { __harness: { getEvents(): Array<Record<string, unknown>> } }
     ).__harness.getEvents(),
-  );
-}
-
-export async function clearHarnessEvents(page: Page): Promise<void> {
-  await page.evaluate(() =>
-    (window as unknown as { __harness: { clearEvents(): void } }).__harness.clearEvents(),
   );
 }
 

@@ -14,6 +14,8 @@ import {
 } from "@playwright/test";
 import { findRuntimeFrame } from "./runtime-helpers";
 import {
+  copyInvite,
+  expectEveryoneInLobby,
   expectPlayViewOnAll,
   recordConsole,
   recordCopiedInvites,
@@ -102,78 +104,12 @@ async function revealedRows(frame: Frame): Promise<string[]> {
   });
 }
 
-/** A tunneled pair must join without failure alerts and show relayed diagnostics. */
-test("a tunnelled pair joins with no alarm and shows a relayed badge", async ({ browser }) => {
-  test.setTimeout(240_000);
-  const host = await newPlayer(browser, false);
-  const forced = await newPlayer(browser, true);
-  const players = [host, forced];
-  try {
-    // Record connecting-alert visibility as an annotation, not an assertion.
-    await forced.page.addInitScript(() => {
-      const win = window as unknown as { __sawConnecting: boolean };
-      win.__sawConnecting = false;
-      new MutationObserver(() => {
-        if (document.body?.textContent?.includes("Connecting to a player")) {
-          win.__sawConnecting = true;
-        }
-      }).observe(document, { subtree: true, childList: true, characterData: true });
-    });
-    await host.page.goto("/party");
-    await expect(host.page.getByRole("button", { name: "Copy URL" })).toBeEnabled({
-      timeout: 120_000,
-    });
-    await host.page.getByRole("button", { name: "Copy URL" }).click();
-    let invite = "";
-    await expect
-      .poll(async () => {
-        invite = await host.page.evaluate(
-          () => (window as unknown as { __copied: string[] }).__copied.at(-1) ?? "",
-        );
-        return invite;
-      })
-      .toContain("/party#secret=");
-
-    await forced.page.goto(invite);
-    for (const player of players) {
-      await expect(player.page.locator('[data-testid^="party-member-"]')).toHaveCount(2, {
-        timeout: 120_000,
-      });
-    }
-    await expect.poll(() => forced.pairedAt.length, { timeout: 60_000 }).toBe(1);
-    const sawConnecting = await forced.page.evaluate(
-      () => (window as unknown as { __sawConnecting: boolean }).__sawConnecting,
-    );
-    test
-      .info()
-      .annotations.push({ type: "connecting-alert-seen", description: String(sawConnecting) });
-
-    for (const player of players) {
-      await expect(player.page.getByText("Couldn't connect to a player.")).toHaveCount(0);
-      // The lobby has no diagnostics panel; read relay use from the dev debug hook.
-      await expect
-        .poll(
-          () =>
-            player.page.evaluate(() => {
-              const debug = (window as { __NOVA_PARTY_DEBUG__?: () => { relayedPeers?: number } })
-                .__NOVA_PARTY_DEBUG__;
-              return debug?.().relayedPeers ?? 0;
-            }),
-          { timeout: 30_000 },
-        )
-        .toBeGreaterThan(0);
-    }
-  } finally {
-    for (const player of players) await player.context.close();
-  }
-});
-
 // Disable retries so start stalls stay visible; party-lobby.spec.ts is the
-// direct-WebRTC control for this forced-tunnel game flow.
+// control for this forced-tunnel game flow.
 test.describe.configure({ retries: 0 });
 
 test("a 3-player party with one tunnelled player plays a state-mode game", async ({ browser }) => {
-  test.setTimeout(300_000);
+  test.setTimeout(180_000);
   const host = await newPlayer(browser, false);
   const joiner = await newPlayer(browser, false);
   const forced = await newPlayer(browser, true);
@@ -191,28 +127,11 @@ test("a 3-player party with one tunnelled player plays a state-mode game", async
     await seedPartySource(host.page, GAME_ID, NOVA_QUIZ_HTML);
     await host.page.goto(`/party?gameId=${GAME_ID}&title=Nova%20Quiz`);
 
-    await expect(host.page.getByRole("button", { name: "Copy URL" })).toBeEnabled({
-      timeout: 120_000,
-    });
-    await host.page.getByRole("button", { name: "Copy URL" }).click();
-    let invite = "";
-    await expect
-      .poll(async () => {
-        invite = await host.page.evaluate(
-          () => (window as unknown as { __copied: string[] }).__copied.at(-1) ?? "",
-        );
-        return invite;
-      })
-      .toContain("/party#secret=");
-
+    const invite = await copyInvite(host.page);
     await joiner.page.goto(invite);
     const forcedJoinStart = Date.now();
     await forced.page.goto(invite);
-    for (const player of players) {
-      await expect(player.page.locator('[data-testid^="party-member-"]')).toHaveCount(3, {
-        timeout: 120_000,
-      });
-    }
+    await expectEveryoneInLobby(players.map((player) => player.page));
     // Join-to-paired for the forced player: from its join to each tunnel's
     // `paired` frame (one tunnel per partner, so two frames).
     await expect.poll(() => forced.pairedAt.length, { timeout: 60_000 }).toBe(2);
@@ -223,8 +142,22 @@ test("a 3-player party with one tunnelled player plays a state-mode game", async
     });
     console.log(`JOIN_TO_PAIRED_MS ${JSON.stringify(pairedMs)}`);
 
+    // Falling back is not an error to the players, and each side knows it is relayed.
+    for (const player of players) {
+      await expect(player.page.getByText("Couldn't connect to a player.")).toHaveCount(0);
+      await expect
+        .poll(() =>
+          player.page.evaluate(() => {
+            const debug = (window as { __NOVA_PARTY_DEBUG__?: () => { relayedPeers?: number } })
+              .__NOVA_PARTY_DEBUG__;
+            return debug?.().relayedPeers ?? 0;
+          }),
+        )
+        .toBeGreaterThan(0);
+    }
+
     const startButton = host.page.getByRole("button", { name: "Start game", exact: true });
-    await expect(startButton).toBeEnabled({ timeout: 180_000 });
+    await expect(startButton).toBeEnabled({ timeout: 60_000 });
     await startButton.click();
     await expectPlayViewOnAll(pages);
 

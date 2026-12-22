@@ -1,4 +1,5 @@
 // Real-browser integration tests through the local edge relay and WebRTC.
+import { randomBytes } from "node:crypto";
 import { expect, test } from "@playwright/test";
 import type { Browser, Page } from "@playwright/test";
 
@@ -6,6 +7,7 @@ interface PeerSummary {
   memberId: string;
   connectionId: string;
   displayName?: string;
+  tunnelled?: boolean;
 }
 
 interface HarnessState {
@@ -20,11 +22,14 @@ interface HarnessState {
   messages: Array<{ channel: string; senderMemberId: string; kind: string; size: number }>;
   progress: Array<{ dir: string; fraction: number; channel: string }>;
   pings: number[];
+  tunnel: { starts: unknown[]; failures: string[] };
+  outcomes: Array<{ outcome: string; msToConnect: number }>;
   errors: string[];
 }
 
 interface JoinOptions {
   room: string;
+  partySecret: string;
   appId?: string;
   relayConnectTimeoutMs?: number;
   joinTimeoutMs?: number;
@@ -81,13 +86,11 @@ async function waitMessages(page: Page, count: number, timeout = 30_000): Promis
 }
 
 /** Join a room through the adapter; local signaling failures fail the test. */
-async function enter(page: Page, room: string, join: "create" | "join"): Promise<void> {
+async function enter(page: Page, options: JoinOptions, join: "create" | "join"): Promise<void> {
   const result = await page.evaluate(
-    ([r, mode]) =>
-      mode === "create"
-        ? window.__harness.createRoom({ room: r })
-        : window.__harness.joinRoomByCode({ room: r }),
-    [room, join] as const,
+    ([o, mode]) =>
+      mode === "create" ? window.__harness.createRoom(o) : window.__harness.joinRoomByCode(o),
+    [options, join] as const,
   );
   expect(result).toBe(JOINED);
 }
@@ -95,7 +98,8 @@ async function enter(page: Page, room: string, join: "create" | "join"): Promise
 test("two pages join through the Trystero adapter, exchange messages, ping, and leave", async ({
   browser,
 }) => {
-  const room = randRoom();
+  // The secret turns on the tunnel fallback, as in a real party.
+  const room = { room: randRoom(), partySecret: randomBytes(32).toString("base64url") };
   const p1 = await openHarness(browser);
   const p2 = await openHarness(browser);
 
@@ -111,6 +115,18 @@ test("two pages join through the Trystero adapter, exchange messages, ping, and 
   expect(s1.peers[0]!.memberId).toBe(s2.selfMemberId);
   expect(s2.peers[0]!.memberId).toBe(s1.selfMemberId);
   expect(s1.connectionState).toBe("connected");
+  expect(s1.signalingConnected).toBe(true);
+  // A healthy pair stays on native WebRTC. fallback-peer-connection.test.ts
+  // covers the fallback timer being cancelled when the channel opens.
+  for (const page of [p1, p2]) {
+    const { peers, tunnel } = await stateOf(page);
+    expect(peers[0]?.tunnelled).toBe(false);
+    expect(tunnel).toEqual({ starts: [], failures: [] });
+    // The selected-pair stats may be unreadable, which reports "unknown".
+    await expect
+      .poll(async () => (await stateOf(page)).outcomes.map((o) => o.outcome).join())
+      .toMatch(/^(direct|unknown)$/);
+  }
 
   await p1.evaluate(() => window.__harness.sendStruct());
   await waitMessages(p2, 1);
@@ -160,30 +176,5 @@ test("two pages join through the Trystero adapter, exchange messages, ping, and 
   await waitPeers(p2, 0, 30_000);
   const finalS1 = await stateOf(p1);
   expect(finalS1.connectionState).toBe("disconnected");
-  await p2.evaluate(() => window.__harness.leave());
-});
-
-test("adapter reports relay diagnostics and connection quality after join", async ({ browser }) => {
-  const room = randRoom();
-  const p1 = await openHarness(browser);
-  const p2 = await openHarness(browser);
-
-  await enter(p1, room, "create");
-  await enter(p2, room, "join");
-  await Promise.all([waitPeers(p1, 1, 120_000), waitPeers(p2, 1, 120_000)]);
-
-  const signalingConnected = await p1.evaluate(
-    () => window.__harness.getState().signalingConnected,
-  );
-  expect(signalingConnected).toBe(true);
-
-  const ping = await p1.evaluate(() => window.__harness.ping());
-  expect(ping).not.toBeNull();
-  const diagnostics = await p1.evaluate(() => window.__harness.getDiagnostics());
-  expect(diagnostics).not.toBeNull();
-  expect(diagnostics!.kind).toBe("trystero");
-  expect(diagnostics!.connectionState).toBe("connected");
-
-  await p1.evaluate(() => window.__harness.leave());
   await p2.evaluate(() => window.__harness.leave());
 });

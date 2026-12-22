@@ -1,10 +1,7 @@
 // Browser harness for TrysteroTransport's public API, exposed as window.__harness.
 // Peers use the local signaling relay and real WebRTC.
 import { TrysteroTransport } from "@rocketcrab/trystero-transport";
-import type {
-  TrysteroTransportDiagnostics,
-  TrysteroTransportOptions,
-} from "@rocketcrab/trystero-transport";
+import type { TrysteroTransportOptions } from "@rocketcrab/trystero-transport";
 import { GameSourceCoordinator } from "@rocketcrab/party";
 
 interface HarnessState {
@@ -322,10 +319,6 @@ function snapshot(): HarnessState {
   };
 }
 
-function getDiagnostics(): TrysteroTransportDiagnostics | null {
-  return transport?.getDiagnostics() ?? null;
-}
-
 declare global {
   interface Window {
     __harness: {
@@ -338,7 +331,6 @@ declare global {
       sendLarge: (size?: number) => Promise<void>;
       ping: () => Promise<number | null>;
       getState: () => HarnessState;
-      getDiagnostics: () => TrysteroTransportDiagnostics | null;
       sourceHostStart: (gameId: string, source: string) => Promise<void>;
       sourceJoinerStart: () => Promise<void>;
       getSourceState: () => HarnessState["source"];
@@ -357,7 +349,6 @@ window.__harness = {
   sendLarge: (size = 256 * 1024) => sendLarge(size),
   ping: pingFirst,
   getState: snapshot,
-  getDiagnostics,
   sourceHostStart,
   sourceJoinerStart: () => sourceJoinerStart(),
   getSourceState,

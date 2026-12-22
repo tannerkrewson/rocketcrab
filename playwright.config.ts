@@ -1,14 +1,11 @@
 import { defineConfig, devices } from "@playwright/test";
 
-// E2E smoke tests: the Nova home page renders, and the separate runtime
-// origin (apps/runtime, dev port 2723) serves its page. The root `dev`
-// script starts both apps via concurrently, matching local development.
-const CHROMIUM_ONLY = [
-  "**/connection-errors.spec.ts",
-  "**/signaling-outage.spec.ts",
-  "**/arena-s4.spec.ts",
-  "**/arena-drift.spec.ts",
-];
+// E2E tests against the root `dev` stack: Nova on 2722, the separate runtime
+// origin on 2723, and the local Worker behind Vite's /api proxy.
+
+// Tests tagged @chromium cover app logic that doesn't vary by engine, or the
+// desktop-only arena. Everything else runs in all three engines.
+const CHROMIUM_ONLY = /@chromium/;
 
 export default defineConfig({
   testDir: "./e2e",
@@ -26,29 +23,27 @@ export default defineConfig({
     trace: "retain-on-failure",
     navigationTimeout: 30_000,
   },
-  // Error and outage handling is app logic over the same signaling socket,
-  // and the arena is a desktop authoring tool over in-memory transports, so
-  // those run once. Specs that touch WebRTC, the runtime frame and sandbox,
-  // or layout run in all three engines.
   projects: [
-    { name: "chromium", use: { ...devices["Desktop Chrome"] } },
     {
-      name: "firefox",
-      use: { ...devices["Desktop Firefox"] },
-      testIgnore: CHROMIUM_ONLY,
+      name: "chromium",
+      use: {
+        ...devices["Desktop Chrome"],
+        // Without a GPU, Chromium draws the WebGL background in software and
+        // starves the page: each click took a second on the CI runner. Firefox
+        // already runs without WebGL there.
+        launchOptions: { args: ["--disable-3d-apis"] },
+      },
     },
-    {
-      name: "webkit",
-      use: { ...devices["Desktop Safari"] },
-      testIgnore: CHROMIUM_ONLY,
-    },
+    { name: "firefox", use: { ...devices["Desktop Firefox"] }, grepInvert: CHROMIUM_ONLY },
+    { name: "webkit", use: { ...devices["Desktop Safari"] }, grepInvert: CHROMIUM_ONLY },
   ],
   // Bound parallel browser memory use locally and in CI.
   workers: 3,
   webServer: {
     command: "npm run dev",
     env: { VITE_NOVA_LOCAL_ICE: "1" },
-    url: "http://localhost:2722",
+    // Answers 403 only once Vite and the Worker behind its proxy are both up.
+    url: "http://localhost:2722/api/relay",
     reuseExistingServer: !process.env.CI,
     timeout: 120_000,
   },

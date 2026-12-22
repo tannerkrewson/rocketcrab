@@ -6,10 +6,16 @@ import type { Frame } from "@playwright/test";
 
 const dirname = path.dirname(fileURLToPath(import.meta.url));
 
-/** The nova-quiz fixture: the game the quiz specs play. */
+/**
+ * The nova-quiz fixture: the game the quiz specs play. Its rounds advance only
+ * when a test clicks, so a slow machine can't run into the answer window.
+ */
 export const NOVA_QUIZ_HTML = readFileSync(
   path.join(dirname, "..", "packages", "testing", "fixtures", "games", "nova-quiz.html"),
   "utf8",
+).replace(
+  "<head>",
+  "<head><script>globalThis.__novaQuizConfig = { answerMs: 3600000, resultsMs: 3600000 };</script>",
 );
 
 export interface GameFrameState {

@@ -82,13 +82,13 @@ the README for local devices.
 
 ## Maintenance
 
-- Verify Playwright on GitHub Actions before adding `e2e` to deploy's
-  `needs`. The 2026-11-26 main run (45840178627) left Firefox parties at
-  one member, missed Chromium's signaling warning, and interrupted
-  WebKit's party reload setup. The same runner configuration needs a fresh
-  run with host-only ICE in the local test stack, a rejected signaling
-  upgrade, and one-navigation game seeding. Failed cases now retain traces,
-  including the party specs with retries disabled.
+- Once the `e2e` job has stayed green on main for a few weeks, add it to
+  deploy's `needs` in `ci.yml`.
+- Only Chromium covers direct WebRTC in CI. Firefox on the GitHub runner
+  gathers no ICE candidates, with or without STUN servers, so its parties run
+  over the tunnel; `podman run --network=none` with the pinned Playwright image
+  reproduces it. Two host-only WebKit peers don't connect directly in that image
+  either.
 - On a real iPhone, scroll a long page (home with "Get the app", the lobby)
   to the bottom and confirm the animated background reaches the bottom edge.
   It used to stop short with a hard edge into black; the fixed background

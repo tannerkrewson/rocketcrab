@@ -10,8 +10,9 @@ import {
   type Frame,
   type Page,
 } from "@playwright/test";
-import { playerLeaveGraceMs } from "@rocketcrab/protocol";
 import {
+  copyInvite,
+  expectEveryoneInLobby,
   expectPlayViewOnAll,
   recordConsole,
   recordCopiedInvites,
@@ -137,7 +138,7 @@ async function expectSharedPicture(page: Page): Promise<void> {
 }
 
 async function verifyReload(browser: Browser, forceTunnel: boolean): Promise<void> {
-  test.setTimeout(300_000);
+  test.setTimeout(180_000);
   const players = [await newPlayer(browser), await newPlayer(browser, forceTunnel)];
   const [host, joiner] = players.map((player) => player.page) as [Page, Page];
   const pages = [
@@ -149,23 +150,8 @@ async function verifyReload(browser: Browser, forceTunnel: boolean): Promise<voi
   try {
     await seedPartySource(host, GAME_ID, SEATS_HTML);
     await host.goto(`/party?gameId=${GAME_ID}&title=Seats`);
-    await expect(host.getByRole("button", { name: "Copy URL" })).toBeEnabled({ timeout: 120_000 });
-    await host.getByRole("button", { name: "Copy URL" }).click();
-    let invite = "";
-    await expect
-      .poll(async () => {
-        invite = await host.evaluate(
-          () => (window as unknown as { __copied: string[] }).__copied.at(-1) ?? "",
-        );
-        return invite;
-      })
-      .toContain("/party#secret=");
-    await joiner.goto(invite);
-    for (const page of [host, joiner]) {
-      await expect(page.locator('[data-testid^="party-member-"]')).toHaveCount(2, {
-        timeout: 120_000,
-      });
-    }
+    await joiner.goto(await copyInvite(host));
+    await expectEveryoneInLobby([host, joiner]);
     if (forceTunnel) {
       await expect
         .poll(
@@ -180,7 +166,7 @@ async function verifyReload(browser: Browser, forceTunnel: boolean): Promise<voi
         .toBeGreaterThan(0);
     }
     const startButton = host.getByRole("button", { name: "Start game", exact: true });
-    await expect(startButton).toBeEnabled({ timeout: 180_000 });
+    await expect(startButton).toBeEnabled({ timeout: 60_000 });
     await startButton.click();
     await expectPlayViewOnAll(pages);
 
@@ -210,9 +196,7 @@ async function verifyReload(browser: Browser, forceTunnel: boolean): Promise<voi
       .toBe(true);
     await expectSharedPicture(joiner);
 
-    if (forceTunnel) return;
-    // Past the grace period, the host's game never saw the reload as a leave.
-    await host.waitForTimeout(playerLeaveGraceMs + 5_000);
+    // membership.test.ts covers the reconnect cancelling the pending leave.
     const after = await readGame(host);
     expect(after?.state?.log.filter((entry) => entry.startsWith("left"))).toEqual([]);
     expect(after?.state?.seats).toContain(before);
@@ -227,8 +211,10 @@ test("a player who reloads mid-game keeps their id, seat and shared picture", as
   await verifyReload(browser, false);
 });
 
-test("a player who reloads over a tunnel can still fetch the shared picture", async ({
-  browser,
-}) => {
-  await verifyReload(browser, true);
-});
+test(
+  "a player who reloads over a tunnel can still fetch the shared picture",
+  { tag: "@chromium" },
+  async ({ browser }) => {
+    await verifyReload(browser, true);
+  },
+);

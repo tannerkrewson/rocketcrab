@@ -69,86 +69,90 @@ async function openArenaWithFourPlayers(page: Page): Promise<void> {
 }
 
 test.describe("S4 arena — four simulated players play Nova Quiz", () => {
-  test("plays full rounds, survives authority loss, and reconnects", async ({ page }) => {
-    test.setTimeout(240_000);
-    await openArenaWithFourPlayers(page);
+  test(
+    "plays full rounds, survives authority loss, and reconnects",
+    { tag: "@chromium" },
+    async ({ page }) => {
+      test.setTimeout(240_000);
+      await openArenaWithFourPlayers(page);
 
-    const player1 = await runtimeFrameOf(page, "player-1");
-    let state = await waitForGameState(player1, (s) => s.phase === "question");
-    expect(state.roundChip).toMatch(/^Round 1 of /u);
-    const round1Quizmaster = quizmasterPlayerId(state.quizmaster);
+      const player1 = await runtimeFrameOf(page, "player-1");
+      let state = await waitForGameState(player1, (s) => s.phase === "question");
+      expect(state.roundChip).toMatch(/^Round 1 of /u);
+      const round1Quizmaster = quizmasterPlayerId(state.quizmaster);
 
-    // Answer controls reject spectators, so clicking every frame is safe.
-    for (const playerId of PLAYER_IDS) {
-      if (playerId !== round1Quizmaster) {
-        await clickInGame(await runtimeFrameOf(page, playerId), '[data-choice="1"]');
+      // Answer controls reject spectators, so clicking every frame is safe.
+      for (const playerId of PLAYER_IDS) {
+        if (playerId !== round1Quizmaster) {
+          await clickInGame(await runtimeFrameOf(page, playerId), '[data-choice="1"]');
+        }
       }
-    }
-    await clickInGame(await runtimeFrameOf(page, round1Quizmaster), '[data-action="reveal"]');
-    state = await waitForGameState(player1, (s) => s.phase === "revealed");
-    expect(state.answersList).toBe(true);
-    expect(state.scores).toContain("Player");
+      await clickInGame(await runtimeFrameOf(page, round1Quizmaster), '[data-action="reveal"]');
+      state = await waitForGameState(player1, (s) => s.phase === "revealed");
+      expect(state.answersList).toBe(true);
+      expect(state.scores).toContain("Player");
 
-    await clickInGame(await runtimeFrameOf(page, round1Quizmaster), '[data-action="next"]');
-    state = await waitForGameState(player1, (s) => s.phase === "question");
-    expect(state.roundChip).toMatch(/^Round 2 of /u);
-    const round2Quizmaster = quizmasterPlayerId(state.quizmaster);
-    expect(round2Quizmaster).not.toBe(round1Quizmaster);
-    for (const playerId of PLAYER_IDS) {
-      if (playerId !== round2Quizmaster) {
-        await clickInGame(await runtimeFrameOf(page, playerId), '[data-choice="2"]');
+      await clickInGame(await runtimeFrameOf(page, round1Quizmaster), '[data-action="next"]');
+      state = await waitForGameState(player1, (s) => s.phase === "question");
+      expect(state.roundChip).toMatch(/^Round 2 of /u);
+      const round2Quizmaster = quizmasterPlayerId(state.quizmaster);
+      expect(round2Quizmaster).not.toBe(round1Quizmaster);
+      for (const playerId of PLAYER_IDS) {
+        if (playerId !== round2Quizmaster) {
+          await clickInGame(await runtimeFrameOf(page, playerId), '[data-choice="2"]');
+        }
       }
-    }
 
-    const authorityBefore = await authorityPlayerId(page);
-    expect(authorityBefore).not.toBeNull();
-    const suspendedPlayerId = authorityBefore as string;
-    const suspendedCard = playerCard(page, suspendedPlayerId);
-    // Per-player connection controls live behind the arena's Advanced toggle.
-    await page
-      .getByTestId("arena-desktop")
-      .getByRole("button", { name: "Advanced", exact: true })
-      .click();
-    await suspendedCard.getByRole("button", { name: /Suspend/ }).click();
-    await expect(suspendedCard.getByText("Suspended", { exact: true })).toBeVisible({
-      timeout: 10_000,
-    });
+      const authorityBefore = await authorityPlayerId(page);
+      expect(authorityBefore).not.toBeNull();
+      const suspendedPlayerId = authorityBefore as string;
+      const suspendedCard = playerCard(page, suspendedPlayerId);
+      // Per-player connection controls live behind the arena's Advanced toggle.
+      await page
+        .getByTestId("arena-desktop")
+        .getByRole("button", { name: "Advanced", exact: true })
+        .click();
+      await suspendedCard.getByRole("button", { name: /Suspend/ }).click();
+      await expect(suspendedCard.getByText("Suspended", { exact: true })).toBeVisible({
+        timeout: 10_000,
+      });
 
-    await expect
-      .poll(async () => authorityPlayerId(page), { timeout: 30_000 })
-      .not.toBe(authorityBefore);
-    const authorityAfter = await authorityPlayerId(page);
-    expect(authorityAfter).not.toBeNull();
+      await expect
+        .poll(async () => authorityPlayerId(page), { timeout: 30_000 })
+        .not.toBe(authorityBefore);
+      const authorityAfter = await authorityPlayerId(page);
+      expect(authorityAfter).not.toBeNull();
 
-    state = await waitForGameState(
-      await runtimeFrameOf(page, round2Quizmaster),
-      (s) => s.phase === "question",
-    );
-    expect(state.question).not.toBeNull();
-    await clickInGame(await runtimeFrameOf(page, round2Quizmaster), '[data-action="reveal"]');
-    await waitForGameState(
-      await runtimeFrameOf(page, round2Quizmaster),
-      (s) => s.phase === "revealed",
-    );
+      state = await waitForGameState(
+        await runtimeFrameOf(page, round2Quizmaster),
+        (s) => s.phase === "question",
+      );
+      expect(state.question).not.toBeNull();
+      await clickInGame(await runtimeFrameOf(page, round2Quizmaster), '[data-action="reveal"]');
+      await waitForGameState(
+        await runtimeFrameOf(page, round2Quizmaster),
+        (s) => s.phase === "revealed",
+      );
 
-    const suspendedState = await gameState(await runtimeFrameOf(page, suspendedPlayerId));
-    expect(suspendedState?.phase).toBe("question");
+      const suspendedState = await gameState(await runtimeFrameOf(page, suspendedPlayerId));
+      expect(suspendedState?.phase).toBe("question");
 
-    await suspendedCard.getByRole("button", { name: /Resume/ }).click();
-    await expect(suspendedCard.getByText("Connected", { exact: true })).toBeVisible({
-      timeout: 30_000,
-    });
-    const reconnected = await waitForGameState(
-      await runtimeFrameOf(page, suspendedPlayerId),
-      (s) => s.phase === "revealed" && s.roundChip?.startsWith("Round 2") === true,
-    );
-    expect(reconnected.answersList).toBe(true);
+      await suspendedCard.getByRole("button", { name: /Resume/ }).click();
+      await expect(suspendedCard.getByText("Connected", { exact: true })).toBeVisible({
+        timeout: 30_000,
+      });
+      const reconnected = await waitForGameState(
+        await runtimeFrameOf(page, suspendedPlayerId),
+        (s) => s.phase === "revealed" && s.roundChip?.startsWith("Round 2") === true,
+      );
+      expect(reconnected.answersList).toBe(true);
 
-    await clickInGame(await runtimeFrameOf(page, round2Quizmaster), '[data-action="next"]');
-    const round3 = await waitForGameState(
-      await runtimeFrameOf(page, round2Quizmaster),
-      (s) => s.phase === "question",
-    );
-    expect(round3.roundChip).toMatch(/^Round 3 of /u);
-  });
+      await clickInGame(await runtimeFrameOf(page, round2Quizmaster), '[data-action="next"]');
+      const round3 = await waitForGameState(
+        await runtimeFrameOf(page, round2Quizmaster),
+        (s) => s.phase === "question",
+      );
+      expect(round3.roundChip).toMatch(/^Round 3 of /u);
+    },
+  );
 });

@@ -1,10 +1,12 @@
 /**
- * Direct-WebRTC lobby-to-start control for party-tunnel.spec.ts. Separate
- * party-flow failures from tunnel failures, without retries hiding stalls.
+ * Lobby-to-start control for party-tunnel.spec.ts, on whichever path each
+ * engine finds. No retries, so stalls stay visible.
  * Players join by invite link and by party code.
  */
 import { expect, test, type Browser, type BrowserContext, type Page } from "@playwright/test";
 import {
+  copyInvite,
+  expectEveryoneInLobby,
   expectPlayViewOnAll,
   recordConsole,
   recordCopiedInvites,
@@ -26,7 +28,7 @@ async function newPlayer(browser: Browser): Promise<{ context: BrowserContext; p
 }
 
 test("three players reach the lobby and start the game on every browser", async ({ browser }) => {
-  test.setTimeout(300_000);
+  test.setTimeout(180_000);
   const players = [await newPlayer(browser), await newPlayer(browser), await newPlayer(browser)];
   const [host, joiner, third] = players.map((player) => player.page) as [Page, Page, Page];
   // Exercise Trystero's fallback when IndexedDB exists but opening it is denied.
@@ -46,17 +48,7 @@ test("three players reach the lobby and start the game on every browser", async 
     await seedPartySource(host, GAME_ID, NOVA_QUIZ_HTML);
     await host.goto(`/party?gameId=${GAME_ID}&title=Lobby%20Quiz`);
 
-    await expect(host.getByRole("button", { name: "Copy URL" })).toBeEnabled({ timeout: 120_000 });
-    await host.getByRole("button", { name: "Copy URL" }).click();
-    let invite = "";
-    await expect
-      .poll(async () => {
-        invite = await host.evaluate(
-          () => (window as unknown as { __copied: string[] }).__copied.at(-1) ?? "",
-        );
-        return invite;
-      })
-      .toContain("/party#secret=");
+    const invite = await copyInvite(host);
 
     // The third player types the lobby's four-letter code instead.
     const address = host.getByRole("button", { name: "Copy the party link" });
@@ -65,14 +57,10 @@ test("three players reach the lobby and start the game on every browser", async 
 
     await joiner.goto(invite);
     await third.goto(`/${code}`);
-    for (const page of [host, joiner, third]) {
-      await expect(page.locator('[data-testid^="party-member-"]')).toHaveCount(3, {
-        timeout: 120_000,
-      });
-    }
+    await expectEveryoneInLobby([host, joiner, third]);
 
     const startButton = host.getByRole("button", { name: "Start game", exact: true });
-    await expect(startButton).toBeEnabled({ timeout: 180_000 });
+    await expect(startButton).toBeEnabled({ timeout: 60_000 });
     await startButton.click();
     await expectPlayViewOnAll(pages);
   } finally {

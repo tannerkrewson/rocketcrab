@@ -66,37 +66,41 @@ async function authorityPlayerId(page: Page): Promise<string | null> {
   return null;
 }
 
-test("Nova Drift: controls steer the puck everywhere and survive a host handoff", async ({
-  page,
-}) => {
-  test.setTimeout(120_000);
-  await openEditorWithSource(page, DRIFT_HTML);
-  await expect(page.locator('[data-testid^="arena-frame-player-"] iframe')).toHaveCount(2, {
-    timeout: 30_000,
-  });
-  await expect(page.getByText("Test passed")).toBeVisible({ timeout: 90_000 });
+test(
+  "Nova Drift: controls steer the puck everywhere and survive a host handoff",
+  { tag: "@chromium" },
+  async ({ page }) => {
+    test.setTimeout(120_000);
+    await openEditorWithSource(page, DRIFT_HTML);
+    await expect(page.locator('[data-testid^="arena-frame-player-"] iframe')).toHaveCount(2, {
+      timeout: 30_000,
+    });
+    await expect(page.getByText("Test passed")).toBeVisible({ timeout: 90_000 });
 
-  const one = await runtimeFrameOf(page, "player-1");
-  const two = await runtimeFrameOf(page, "player-2");
-  await expect.poll(() => puckX(one), { timeout: 15_000 }).toBe(400);
+    const one = await runtimeFrameOf(page, "player-1");
+    const two = await runtimeFrameOf(page, "player-2");
+    await expect.poll(() => puckX(one), { timeout: 15_000 }).toBe(400);
 
-  // Player 2 holds right: the authority's tick moves the puck for both.
-  await key(two, "keydown", "ArrowRight");
-  await expect.poll(() => puckX(one), { timeout: 15_000 }).toBeGreaterThan(450);
-  await expect.poll(() => puckX(two), { timeout: 15_000 }).toBeGreaterThan(450);
+    // Player 2 holds right: the authority's tick moves the puck for both.
+    await key(two, "keydown", "ArrowRight");
+    await expect.poll(() => puckX(one), { timeout: 15_000 }).toBeGreaterThan(450);
+    await expect.poll(() => puckX(two), { timeout: 15_000 }).toBeGreaterThan(450);
 
-  await key(two, "keyup", "ArrowRight");
+    await key(two, "keyup", "ArrowRight");
 
-  // Suspend the authority: the other player takes over the tick, and its
-  // keys still steer.
-  const authority = await authorityPlayerId(page);
-  expect(authority).not.toBeNull();
-  const survivor = authority === "player-1" ? two : one;
-  const card = page.locator(`[data-testid="arena-grid"] [data-testid="arena-player-${authority}"]`);
-  await page.getByRole("button", { name: "Advanced", exact: true }).click();
-  await card.getByRole("button", { name: /Suspend/ }).click();
-  await expect.poll(() => authorityPlayerId(page), { timeout: 30_000 }).not.toBe(authority);
-  const x = (await puckX(survivor)) ?? 0;
-  await key(survivor, "keydown", "ArrowLeft");
-  await expect.poll(() => puckX(survivor), { timeout: 15_000 }).toBeLessThan(x - 40);
-});
+    // Suspend the authority: the other player takes over the tick, and its
+    // keys still steer.
+    const authority = await authorityPlayerId(page);
+    expect(authority).not.toBeNull();
+    const survivor = authority === "player-1" ? two : one;
+    const card = page.locator(
+      `[data-testid="arena-grid"] [data-testid="arena-player-${authority}"]`,
+    );
+    await page.getByRole("button", { name: "Advanced", exact: true }).click();
+    await card.getByRole("button", { name: /Suspend/ }).click();
+    await expect.poll(() => authorityPlayerId(page), { timeout: 30_000 }).not.toBe(authority);
+    const x = (await puckX(survivor)) ?? 0;
+    await key(survivor, "keydown", "ArrowLeft");
+    await expect.poll(() => puckX(survivor), { timeout: 15_000 }).toBeLessThan(x - 40);
+  },
+);

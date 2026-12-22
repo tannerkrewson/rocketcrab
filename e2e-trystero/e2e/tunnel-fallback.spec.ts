@@ -51,13 +51,6 @@ interface HarnessWindow {
 const JOINED = "joined";
 /** Fallback timer (FALLBACK_AFTER_MS, 8 s) plus margin for the switch and the tunnel. */
 const PAST_FALLBACK_MS = 12_000;
-/**
- * Once both sides show their outcome, wait this long before counting again: a
- * late second outcome (a stray close or stats read) would appear only after
- * the lists first match, so a single check could miss it.
- */
-const OUTCOME_SETTLE_MS = 1_500;
-
 /** Binary traffic that crossed this page's tunnel sockets (paired/text excluded). */
 interface TunnelTraffic {
   framesSent: number;
@@ -146,20 +139,17 @@ async function waitPeers(page: Page, count: number, timeout = 90_000): Promise<v
   await expect.poll(async () => (await state(page)).peers.length, { timeout }).toBe(count);
 }
 
-/** Two pages joined to one room with the same party secret. */
-async function joinPair(
-  browser: Browser,
-  forcedSecond: boolean,
-): Promise<{ host: Peer; joiner: Peer; room: string; secret: string }> {
+/** Two pages joined to one room with the same party secret, the second forced off WebRTC. */
+async function joinPair(browser: Browser): Promise<{ host: Peer; joiner: Peer }> {
   const room = randRoom();
   const secret = randomBytes(32).toString("base64url");
   const host = await openPeer(browser);
   const joiner = await openPeer(browser);
   await enter(host, room, "create", { secret, forced: false });
-  await enter(joiner, room, "join", { secret, forced: forcedSecond });
+  await enter(joiner, room, "join", { secret, forced: true });
   await waitPeers(host.page, 1);
   await waitPeers(joiner.page, 1);
-  return { host, joiner, room, secret };
+  return { host, joiner };
 }
 
 async function closeAll(...peers: Peer[]): Promise<void> {
@@ -178,11 +168,11 @@ function buildGameSource(size: number): string {
   return document + "x".repeat(Math.max(0, size - new TextEncoder().encode(document).byteLength));
 }
 
-test("a forced player and its normal partner both tunnel once, and actions flow both ways", async ({
+test("a forced player and its normal partner tunnel once, exchange actions and a 2 MiB source, and part", async ({
   browser,
 }) => {
   test.setTimeout(180_000);
-  const { host, joiner } = await joinPair(browser, true);
+  const { host, joiner } = await joinPair(browser);
   try {
     await expect.poll(() => host.tunnelSockets.length, { timeout: PAST_FALLBACK_MS * 2 }).toBe(1);
     await expect.poll(() => joiner.tunnelSockets.length, { timeout: 5_000 }).toBe(1);
@@ -199,10 +189,6 @@ test("a forced player and its normal partner both tunnel once, and actions flow 
       await expect
         .poll(async () => (await state(peer.page)).outcomes.map((o) => o.outcome))
         .toEqual(["tunnel"]);
-    }
-    await host.page.waitForTimeout(OUTCOME_SETTLE_MS);
-    for (const peer of [host, joiner]) {
-      expect((await state(peer.page)).outcomes.map((o) => o.outcome)).toEqual(["tunnel"]);
     }
 
     // Count binary traffic to prove data crossed the tunnel, not just that sockets opened.
@@ -228,65 +214,10 @@ test("a forced player and its normal partner both tunnel once, and actions flow 
       expect(after.bytesSent).toBeGreaterThan(before.bytesSent);
       expect(after.bytesReceived).toBeGreaterThan(before.bytesReceived);
     }
-  } finally {
-    await closeAll(host, joiner);
-  }
-});
 
-test("healthy pairs stay on native WebRTC and never open a tunnel", async ({ browser }) => {
-  test.setTimeout(180_000);
-  const { host, joiner } = await joinPair(browser, false);
-  try {
-    // Let the fallback timer pass on the healthy pair.
-    await host.page.waitForTimeout(PAST_FALLBACK_MS);
-
-    expect(host.tunnelSockets).toEqual([]);
-    expect(joiner.tunnelSockets).toEqual([]);
-    expect(await trafficOf(host)).toEqual({
-      framesSent: 0,
-      framesReceived: 0,
-      bytesSent: 0,
-      bytesReceived: 0,
-    });
-    expect(await trafficOf(joiner)).toEqual({
-      framesSent: 0,
-      framesReceived: 0,
-      bytesSent: 0,
-      bytesReceived: 0,
-    });
-    for (const peer of [host, joiner]) {
-      const current = await state(peer.page);
-      expect(current.peers[0]?.tunnelled).toBe(false);
-      expect(current.tunnel.starts).toEqual([]);
-      expect(current.tunnel.failures).toEqual([]);
-      // Native outcomes may be unknown when selected-pair stats are unreadable.
-      await expect
-        .poll(async () => (await state(peer.page)).outcomes.map((o) => o.outcome))
-        .toHaveLength(1);
-      expect(["direct", "unknown"]).toContain((await state(peer.page)).outcomes[0]?.outcome);
-    }
-    await host.page.waitForTimeout(OUTCOME_SETTLE_MS);
-    for (const peer of [host, joiner]) {
-      expect((await state(peer.page)).outcomes).toHaveLength(1);
-    }
-
-    await host.page.evaluate(() => (window as unknown as HarnessWindow).__harness.sendStruct());
-    await expect
-      .poll(
-        async () => (await state(joiner.page)).messages.filter((m) => m.channel === "raw").length,
-      )
-      .toBeGreaterThanOrEqual(1);
-  } finally {
-    await closeAll(host, joiner);
-  }
-});
-
-test("a 2 MiB game source crosses the tunnel byte-identical and verified", async ({ browser }) => {
-  test.setTimeout(300_000);
-  const gameId = "game_tunnel_1";
-  const source = buildGameSource(2 * 1024 * 1024);
-  const { host, joiner } = await joinPair(browser, true);
-  try {
+    // A 2 MiB game source, byte-identical and verified.
+    const gameId = "game_tunnel_1";
+    const source = buildGameSource(2 * 1024 * 1024);
     await host.page.evaluate(
       ([id, src]) => (window as unknown as HarnessWindow).__harness.sourceHostStart(id, src),
       [gameId, source] as const,
@@ -312,24 +243,13 @@ test("a 2 MiB game source crosses the tunnel byte-identical and verified", async
     expect(joiner.tunnelSockets).toHaveLength(1);
     const sourceBytes = new TextEncoder().encode(source).byteLength;
     expect((await trafficOf(joiner)).bytesReceived).toBeGreaterThanOrEqual(sourceBytes);
-  } finally {
-    await closeAll(host, joiner);
-  }
-});
-
-test("closing one side tears the tunnelled partner down", async ({ browser }) => {
-  test.setTimeout(180_000);
-  const { host, joiner } = await joinPair(browser, true);
-  try {
-    await expect
-      .poll(async () => (await state(host.page)).peers[0]?.tunnelled, {
-        timeout: PAST_FALLBACK_MS * 2,
-      })
-      .toBe(true);
+    // Nothing since pairing (a stray close or stats read) reported a second outcome.
+    for (const peer of [host, joiner]) {
+      expect((await state(peer.page)).outcomes.map((o) => o.outcome)).toEqual(["tunnel"]);
+    }
 
     await joiner.page.evaluate(() => (window as unknown as HarnessWindow).__harness.leave());
     await waitPeers(host.page, 0, 60_000);
-
     // Trystero may report peer leave before the tunnel socket closes, so
     // terminal failure is not required when a partner leaves cleanly.
     await expect.poll(() => host.closedTunnelSockets.length, { timeout: 30_000 }).toBe(1);

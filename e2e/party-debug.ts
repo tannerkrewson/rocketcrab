@@ -62,6 +62,26 @@ export async function recordCopiedInvites(context: BrowserContext): Promise<void
   });
 }
 
+/** Copy the invite link from the host's lobby, once its party is ready. */
+export async function copyInvite(host: Page): Promise<string> {
+  const copy = host.getByRole("button", { name: "Copy URL" });
+  await expect(copy).toBeEnabled({ timeout: 60_000 });
+  await copy.click();
+  const copied = () =>
+    host.evaluate(() => (window as unknown as { __copied: string[] }).__copied.at(-1) ?? "");
+  await expect.poll(copied).toContain("/party#secret=");
+  return copied();
+}
+
+/** Every page's lobby lists all of the players. */
+export async function expectEveryoneInLobby(pages: readonly Page[]): Promise<void> {
+  for (const page of pages) {
+    await expect(page.locator('[data-testid^="party-member-"]')).toHaveCount(pages.length, {
+      timeout: 60_000,
+    });
+  }
+}
+
 /** Save every console line of a page to PLAY_TRACE_DIR (when set). */
 export function recordConsole(page: Page, label: string): void {
   if (TRACE_DIR === undefined) return;
