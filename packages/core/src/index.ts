@@ -7,5 +7,3 @@
  */
 export * from "./repository";
 export * from "./transport";
-
-export const packageName = "@rocketcrab/core";

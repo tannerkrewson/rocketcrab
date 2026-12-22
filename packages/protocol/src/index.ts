@@ -16,5 +16,3 @@ export * from "./nova-api";
 export * from "./messages/shared";
 export * from "./messages/peer";
 export * from "./messages/runtime";
-
-export const packageName = "@rocketcrab/protocol";

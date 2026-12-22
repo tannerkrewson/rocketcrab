@@ -9,5 +9,3 @@
  * no Trystero, so the arena runs several players on one page.
  */
 export * from "./transport";
-
-export const packageName = "@rocketcrab/testing";

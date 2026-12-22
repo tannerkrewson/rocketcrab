@@ -25,5 +25,3 @@ export * from "./client";
 export * from "./session";
 export * from "./state-engine";
 export * from "./state-executor";
-
-export const packageName = "@rocketcrab/nova-api";
