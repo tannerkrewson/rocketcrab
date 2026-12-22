@@ -663,6 +663,30 @@ describe("FallbackPeerConnection", () => {
     expect(isTunnelledConnection(a.pc)).toBe(true);
   });
 
+  it("keeps an offer that fails before its answer, then tunnels when the answer arrives", async () => {
+    const h = harness();
+    const a = newSide(h, "a", sdp(1));
+    const b = newSide(h, "b", sdp(2));
+    const chA = a.pc.createDataChannel("data");
+    await a.pc.setLocalDescription();
+    a.native.setStates("failed", "failed");
+    await settle();
+    expect(h.tunnels).toEqual([]);
+    expect(h.failures).toEqual([]);
+    expect(a.pc.connectionState).toBe("connecting");
+
+    await b.pc.setRemoteDescription({ type: "offer", sdp: sdp(1) });
+    await b.pc.setLocalDescription();
+    b.native.setStates("failed", "failed");
+    await a.pc.setRemoteDescription({ type: "answer", sdp: sdp(2) });
+    expect(h.tunnels.map((t) => t.info.reason)).toEqual(["native-failed", "native-failed"]);
+    await until(
+      () => chA.readyState === "open" && bChannel(b)?.readyState === "open",
+      "tunnel pairing",
+    );
+    expect(h.failures).toEqual([]);
+  });
+
   it("switches when both peer connections are connected but the channel never opens", async () => {
     const h = harness();
     const { a, b, chA } = await connectPair(h);

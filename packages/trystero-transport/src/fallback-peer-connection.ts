@@ -632,13 +632,21 @@ class Session {
 
   // ---- Switch decision ----
 
+  private hasDescriptions(): boolean {
+    return Boolean(this.native.localDescription && this.native.remoteDescription);
+  }
+
   private maybeStartTimer(): void {
     if (this.closed || this.mode !== "native") return;
-    if (!this.native.localDescription || !this.native.remoteDescription) return;
+    if (!this.hasDescriptions()) return;
     this.attemptStartedAt ??= this.deps.now();
     if (this.timerStarted || this.channel?.hasOpened()) return;
     this.timerStarted = true;
     this.timerStartedAt = this.attemptStartedAt;
+    if (this.nativeFailedToConnect()) {
+      this.switchToTunnel("native-failed");
+      return;
+    }
     this.timer = this.deps.schedule(() => {
       this.timer = undefined;
       this.onTimeout();
@@ -726,13 +734,17 @@ class Session {
     invokeCallback(() => this.deps.onOutcome?.({ outcome, msToConnect }));
   }
 
+  private nativeFailedToConnect(): boolean {
+    const { connectionState, iceConnectionState } = this.native;
+    return !this.everConnected && (connectionState === "failed" || iceConnectionState === "failed");
+  }
+
   private onNativeState(): void {
     if (this.closed || this.mode !== "native") return;
-    const native = this.native;
-    if (
-      !this.everConnected &&
-      (native.connectionState === "failed" || native.iceConnectionState === "failed")
-    ) {
+    // Firefox fails an offer that gathers no candidates before any answer
+    // arrives. The tunnel needs both descriptions, so maybeStartTimer switches
+    // once the answer is applied.
+    if (this.nativeFailedToConnect() && this.hasDescriptions()) {
       this.switchToTunnel("native-failed");
       return;
     }
