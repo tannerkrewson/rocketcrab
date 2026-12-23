@@ -49,7 +49,7 @@ churn on upgrade), and need no paid always-on server.
 ## Real-device checks requiring access or coordination
 
 Playwright WebKit doesn't replace physical iPhones. On this host, WebKit
-runs only in the pinned Playwright 1.62.1 Podman image. Use the LAN setup in
+runs only in the pinned Playwright 1.66.1 Podman image. Use the LAN setup in
 the README for local devices.
 
 - [ ] Desktop Wi-Fi ↔ iPhone on cellular; two phones on different carriers;

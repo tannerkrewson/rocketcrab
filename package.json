@@ -32,21 +32,21 @@
     "prepare": "lefthook install"
   },
   "devDependencies": {
-    "@playwright/test": "1.62.1",
+    "@playwright/test": "1.66.1",
     "@trystero-p2p/ws-relay": "0.27.0",
-    "@types/node": "26.2.0",
-    "concurrently": "10.0.6",
-    "lefthook": "2.1.10",
-    "oxfmt": "0.74.0",
-    "oxlint": "1.76.0",
-    "typescript": "7.0.2",
-    "ws": "8.23.0"
+    "@types/node": "26.6.12",
+    "concurrently": "10.1.0",
+    "lefthook": "2.3.3",
+    "oxfmt": "0.84.0",
+    "oxlint": "1.99.0",
+    "typescript": "7.1.2",
+    "ws": "8.23.4"
   },
   "engines": {
     "node": ">=22"
   },
   "packageManager": "npm@11.16.0",
   "allowScripts": {
-    "lefthook@2.1.10": true
+    "lefthook@2.3.3": true
   }
 }

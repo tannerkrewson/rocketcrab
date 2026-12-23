@@ -521,11 +521,6 @@ export abstract class SessionLifecycle implements NovaClientBackend {
     return this.playersMap.get(memberId)?.connectionId;
   }
 
-  private playerOf(memberId: string): NovaPlayer {
-    const player = this.playersMap.get(memberId);
-    return player === undefined ? { id: memberId, name: memberId } : toNovaPlayer(player);
-  }
-
   protected emit(event: NovaSessionEvent): void {
     for (const handler of this.listeners) {
       handler(event);
