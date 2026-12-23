@@ -187,6 +187,38 @@ describe("PartyPlayShell in-game chrome", () => {
     expect(onReloadAllGames).toHaveBeenCalledTimes(1);
   });
 
+  it("links an external game to a new tab with the player's own URL", async () => {
+    await renderShell(
+      makeState({
+        game: {
+          kind: "external",
+          gameId: "qwiqwit",
+          title: "QwiqWit",
+          room: { url: "https://www.qwiqwit.com/autojoin/1" },
+          creatorMemberId: "member-b",
+          frameEpoch: 0,
+        },
+      }),
+    );
+    await userEvent.click(screen.getByRole("button", { name: /menu/i }));
+    const link = screen.getByRole("menuitem", { name: /open in a new tab/i });
+    expect(link).toHaveAttribute(
+      "href",
+      "https://www.qwiqwit.com/autojoin/1?rocketcrab=true&name=Player+A&ishost=false",
+    );
+    expect(link).toHaveAttribute("target", "_blank");
+    expect(link).toHaveAttribute("rel", "noopener noreferrer");
+    await userEvent.click(link);
+    expect(screen.queryByRole("menu", { name: /game menu/i })).not.toBeInTheDocument();
+    expect(screen.getByTestId("game-frame")).toBeInTheDocument();
+  });
+
+  it("offers no new tab for a Nova game", async () => {
+    await renderShell(makeState());
+    await userEvent.click(screen.getByRole("button", { name: /menu/i }));
+    expect(screen.queryByRole("menuitem", { name: /new tab/i })).not.toBeInTheDocument();
+  });
+
   it("hides Reload all from joiners (host-only)", async () => {
     await renderShell(makeState({ role: "joiner", amHost: false }));
     await userEvent.click(screen.getByRole("button", { name: /menu/i }));

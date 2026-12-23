@@ -3,6 +3,7 @@ import {
   ArrowLeft,
   BookOpen,
   Eraser,
+  ExternalLink,
   Gamepad2,
   Menu,
   OctagonX,
@@ -16,6 +17,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import { toast } from "../../lib/toast";
 import { writeToClipboard } from "../../lib/editor/clipboard";
 import { clearBrowseContext } from "../../lib/browse/back-context";
+import { externalFrameUrl, findExternalGame } from "../../lib/catalog";
 import { cn } from "../../lib/cn";
 import type { PartyEngineState } from "../../lib/party/engine";
 import { Button } from "../ui/Button";
@@ -42,6 +44,22 @@ export interface PartyPlayShellProps {
 
 /** Panels are mutually exclusive; logs are available only for Nova games. */
 type PlayShellPanel = "menu" | "players" | "browse" | "logs" | null;
+
+/** This player's link into the external game, or null when there isn't one. */
+function externalGameUrl({ game, displayName, memberId }: PartyEngineState): string | null {
+  if (game?.kind !== "external") return null;
+  const catalogGame = findExternalGame(game.gameId);
+  if (catalogGame === undefined) return null;
+  try {
+    return externalFrameUrl(catalogGame, game.room, {
+      name: displayName,
+      isHost: game.creatorMemberId === memberId,
+    });
+  } catch {
+    // The frame already explains an invalid room.
+    return null;
+  }
+}
 
 /**
  * In-game controls stay outside the game frame so game code cannot disable
@@ -104,6 +122,7 @@ export function PartyPlayShell({
   };
 
   const menuOpen = panel === "menu";
+  const newTabUrl = menuOpen ? externalGameUrl(state) : null;
 
   return (
     <div className="fixed inset-0 z-40 flex flex-col bg-black" data-testid="party-play-view">
@@ -146,7 +165,7 @@ export function PartyPlayShell({
 
           {menuOpen ? (
             <ul
-              className="absolute right-0 top-full z-50 flex w-max min-w-56 flex-col rounded-b-2xl bg-overlay p-1.5 shadow-overlay"
+              className="absolute right-0 top-full z-50 flex max-h-[calc(100dvh-100%)] w-max min-w-56 flex-col overflow-y-auto rounded-b-2xl bg-overlay p-1.5 shadow-overlay"
               role="menu"
               aria-label="Game menu"
             >
@@ -233,6 +252,28 @@ export function PartyPlayShell({
                   Reload my game
                 </button>
               </li>
+              {/* Browsers that block third-party cookies break some games in a
+                   frame, and a cross-origin frame can't tell us it failed. */}
+              {newTabUrl !== null ? (
+                <li>
+                  <a
+                    href={newTabUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    role="menuitem"
+                    className="flex w-full items-start gap-2 rounded-2xl px-3 py-2 text-sm font-bold hover:bg-surface-secondary"
+                    onClick={() => setPanel(null)}
+                  >
+                    <ExternalLink className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+                    <span>
+                      Open in a new tab
+                      <span className="block max-w-52 text-xs font-normal text-foreground/70">
+                        Try this if the game is blank. Your browser may be blocking its cookies.
+                      </span>
+                    </span>
+                  </a>
+                </li>
+              ) : null}
               {state.amHost ? (
                 <li>
                   <button

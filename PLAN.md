@@ -37,6 +37,10 @@ churn on upgrade), and need no paid always-on server.
       loads, and parties work without analytics or Turnstile.
 - [ ] Watch a Clarity recording of a party from an eligible region and
       confirm names, game titles and the invite QR code are masked.
+- [ ] Session replay records attributes as-is, and an external game's iframe
+      `src` and its "Open in a new tab" `href` carry the player's name and room
+      link. Mask or drop them in Clarity (`apps/nova/src/lib/clarity.ts`), or
+      stop recording while an external game is open.
 - [ ] The reference says fullscreen and pointer lock don't work, but the
       runtime requests both. Chromium reports the `allow-fullscreen` sandbox
       token as invalid. Check on real devices and correct the reference or
