@@ -116,7 +116,7 @@ function failure(code: string, error: unknown): { ok: false; code: string; messa
 
 /**
  * The in-process executor: runs handlers registered through the arena
- * client with the real immer package (`immer@11.1.15`). Used by
+ * client with the real immer package. Used by
  * the contract suite and any host that keeps handlers in-process; the
  * arena's real games run their handlers in the frame through the frame
  * executor instead.

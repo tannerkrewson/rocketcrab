@@ -21,7 +21,7 @@
   "dependencies": {
     "@rocketcrab/core": "0.0.0",
     "@rocketcrab/protocol": "0.0.0",
-    "immer": "11.2.9",
+    "immer": "11.2.26",
     "zod": "4.6.7"
   },
   "devDependencies": {
