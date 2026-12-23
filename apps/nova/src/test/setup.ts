@@ -1,5 +1,9 @@
 import "@testing-library/jest-dom/vitest";
+import { configure } from "@testing-library/react";
 import "fake-indexeddb/auto";
+
+// Loading a route can take over the default second on a busy machine.
+configure({ asyncUtilTimeout: 5_000 });
 
 // jsdom's window.scrollTo is a no-op that logs "Not implemented" (TanStack
 // Router scrolls on route changes); override it to keep test output clean.

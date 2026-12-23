@@ -4,11 +4,15 @@
  * the starter is not the elect, the elect honours the request by starting as
  * authority, so every session still gets exactly one `start`.
  */
-import { describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { createInMemoryHarness } from "./harness";
 import { createNovaSession, type NovaSession } from "./session";
+import { useMicrotaskHashing, useRealTime } from "./simulated-time.test-helper";
 
 const SESSION = "session-start-request";
+
+beforeEach(useMicrotaskHashing);
+afterEach(useRealTime);
 
 function join(
   harness: ReturnType<typeof createInMemoryHarness>,
@@ -36,7 +40,7 @@ function join(
   return { session, starts, errors };
 }
 
-/** Macrotask flush: the state engine's async apply and sha256 need real turns. */
+/** Macrotask flush: the state engine's async apply needs real turns. */
 async function flush(harness: ReturnType<typeof createInMemoryHarness>): Promise<void> {
   for (let i = 0; i < 3; i += 1) {
     for (let j = 0; j < 8; j += 1) {

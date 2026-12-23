@@ -25,8 +25,8 @@ const json = fc.letrec((tie) => ({
 })).value;
 
 describe("json delta", () => {
-  it("apply(prev, diff(prev, next)) deep-equals next for arbitrary JSON", () => {
-    fc.assert(
+  it("apply(prev, diff(prev, next)) deep-equals next for arbitrary JSON", async () => {
+    await fc.assert(
       fc.property(json, json, (prev, next) => {
         const patched = applyJsonPatch(prev, diffJson(prev, next));
         expect(canonicalJson(patched)).toBe(canonicalJson(next));
@@ -35,8 +35,8 @@ describe("json delta", () => {
     );
   });
 
-  it("does not mutate its input, and a diff of equal values is empty", () => {
-    fc.assert(
+  it("does not mutate its input, and a diff of equal values is empty", async () => {
+    await fc.assert(
       fc.property(json, json, (prev, next) => {
         const before = canonicalJson(prev);
         applyJsonPatch(prev, diffJson(prev, next));
@@ -92,7 +92,7 @@ describe("json delta", () => {
     );
   });
 
-  it("a delta is offered only when every op fits the protocol and it applies exactly", () => {
+  it("a delta is offered only when every op fits the protocol and it applies exactly", async () => {
     // Keys the protocol cannot carry: empty, longer than 64, and prototype names.
     const weirdKey = fc.oneof(
       safeKey,
@@ -106,7 +106,7 @@ describe("json delta", () => {
         { weight: 2, arbitrary: fc.dictionary(weirdKey, tie("value"), { maxKeys: 4 }) },
       ),
     })).value;
-    fc.assert(
+    await fc.assert(
       fc.property(weirdJson, weirdJson, (prev, next) => {
         const ops = deltaFor(prev, next);
         if (ops === null) return;

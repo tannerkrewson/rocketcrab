@@ -1,4 +1,5 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { useMicrotaskHashing } from "@rocketcrab/nova-api/simulated-time";
 import { PROTOCOL_VERSION, htmlSourceBytes, htmlSourceWarnBytes } from "@rocketcrab/protocol";
 import { InMemoryTransportHub, type InMemoryTransport } from "@rocketcrab/testing";
 import {
@@ -15,6 +16,7 @@ import { newMessageId, nowSentAt } from "./messages";
 
 const hubs: InMemoryTransportHub[] = [];
 const coordinators: GameSourceCoordinator[] = [];
+beforeEach(useMicrotaskHashing);
 afterEach(() => {
   for (const c of coordinators.splice(0)) c.dispose();
   for (const h of hubs.splice(0)) h.dispose();

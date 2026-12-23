@@ -17,11 +17,12 @@
  * Import as `@rocketcrab/nova-api/contract-suite` (vitest is a
  * devDependency of this package; the suite is test infrastructure).
  */
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { NovaTransport } from "@rocketcrab/core";
 import { PROTOCOL_VERSION, assertPeerMessage } from "@rocketcrab/protocol";
 import { createNovaSession, type NovaSession } from "./session";
 import { buildActionDispatchMessage, type PeerMessageBase } from "./messages";
+import { useMicrotaskHashing, useRealTime } from "./simulated-time.test-helper";
 import type { NovaPlayer, NovaStateHandlers, NovaTickContext } from "./types";
 
 /** A transport factory plus a deterministic delivery pump (see module docs). */
@@ -42,8 +43,8 @@ interface Pair {
 }
 
 /**
- * Drain + flush: the state engine's async apply path and sha256 hashing
- * need real event-loop turns, so tests settle with a few macrotasks between
+ * Drain + flush: the state engine's async apply path
+ * needs real event-loop turns, so tests settle with a few macrotasks between
  * drains (deterministic — the in-memory hub only delivers on drain()).
  */
 async function settle(harness: NovaTransportHarness): Promise<void> {
@@ -163,6 +164,9 @@ async function waitForTicks(
 
 export function runNovaSessionContractTests(harnessFactory: () => NovaTransportHarness): void {
   describe("Nova session contract (transport-neutral)", () => {
+    beforeEach(useMicrotaskHashing);
+    afterEach(useRealTime);
+
     it("charges actions against a refillable per-player byte budget", async () => {
       const { a, b } = await makePair(harnessFactory);
       const warnings: string[] = [];

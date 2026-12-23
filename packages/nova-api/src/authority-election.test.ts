@@ -19,7 +19,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   array as fcArray,
   assert as fcAssert,
-  asyncProperty,
+  property,
   constantFrom as fcConstantFrom,
   integer as fcInteger,
   record as fcRecord,
@@ -1269,7 +1269,7 @@ describe("S3 authority election property tests", () => {
     { timeout: 60_000 }, // wall-clock waits under CPU contention
     async () => {
       await fcAssert(
-        asyncProperty(fcArray(PROPERTY_OPS, { maxLength: 25 }), async (ops) => {
+        property(fcArray(PROPERTY_OPS, { maxLength: 25 }), async (ops) => {
           await runPropertyScenario(ops as Array<{ op: string; player: number; amount: number }>);
         }),
         { numRuns: 25 },

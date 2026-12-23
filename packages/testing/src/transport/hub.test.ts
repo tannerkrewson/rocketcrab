@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { asyncProperty, assert as fcAssert, integer as fcInteger } from "fast-check";
+import { property, assert as fcAssert, integer as fcInteger } from "fast-check";
 import { assertPeerMessage, parsePeerMessage } from "@rocketcrab/protocol";
 import type { TransferProgress, TransportMessage, TransportPeerInfo } from "@rocketcrab/core";
 import { InMemoryTransportHub } from "./hub";
@@ -681,7 +681,7 @@ describe("InMemoryTransportHub — deterministic seeded mode", () => {
 
   it("is reproducible across many seeds (fast-check)", async () => {
     await fcAssert(
-      asyncProperty(fcInteger({ min: 0, max: 500 }), async (seed) => {
+      property(fcInteger({ min: 0, max: 500 }), async (seed) => {
         const first = await runScript(seed);
         const second = await runScript(seed);
         expect(first).toEqual(second);

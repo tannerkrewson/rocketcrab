@@ -1,5 +1,5 @@
 import { defineConfig } from "vitest/config";
-import { novaFrameScript } from "./vite.config";
+import { novaFrameScript } from "./vite.config.ts";
 
 export default defineConfig({
   plugins: [novaFrameScript()],

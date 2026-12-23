@@ -77,7 +77,7 @@ async function runToStartWithEngine(
     answerStateRequests(harness.channels, count, baseline);
     const snapshot = engine.getSnapshot();
     expect(snapshot.players.every((player) => player.runState === "started")).toBe(true);
-  });
+  }, 5_000);
 }
 
 beforeEach(() => {

@@ -1,4 +1,5 @@
 import type { NovaSessionEvent } from "@rocketcrab/nova-api";
+import { useMicrotaskHashing } from "@rocketcrab/nova-api/simulated-time";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import EXAMPLE_GAME_SOURCE from "../../../../../packages/testing/fixtures/games/nova-quiz.html?raw";
 import {
@@ -332,6 +333,7 @@ function memberOf(state: ReturnType<PartyEngine["getState"]>, memberId: string) 
 beforeEach(() => {
   document.body.innerHTML = "";
   clearPartyRecovery();
+  useMicrotaskHashing();
 });
 
 describe("party engine — two phones end to end", () => {
