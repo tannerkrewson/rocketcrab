@@ -273,172 +273,159 @@ export function PartyPlayShell({
       <div className="relative min-h-0 flex-1">
         {children}
 
+        {/* A tap on the game never reaches our page, so cover it while a panel
+             is open. The header stacks above this and keeps its menu usable. */}
+        {panel !== null ? (
+          <div
+            className="absolute inset-0 z-40"
+            onClick={() => setPanel(null)}
+            aria-hidden="true"
+            data-testid="panel-backdrop"
+          />
+        ) : null}
+
         {panel === "players" ? (
-          <>
-            <div
-              className="absolute inset-0 z-40"
-              onClick={() => setPanel(null)}
-              aria-hidden="true"
-              data-testid="players-popup-backdrop"
-            />
-            <div
-              className="absolute left-1/2 top-3 z-50 flex max-h-[calc(100%-1.5rem)] w-[min(28rem,calc(100%-1.5rem))] -translate-x-1/2 flex-col overflow-hidden rounded-2xl bg-overlay shadow-overlay"
-              role="dialog"
-              aria-label="Players"
-            >
-              <div className="flex items-center gap-2 bg-surface-secondary px-3 py-2">
-                <Button
-                  size="sm"
-                  variant="secondary"
-                  onClick={() => setPanel(null)}
-                  aria-label="Back to the game"
-                >
-                  <ArrowLeft className="h-4 w-4" aria-hidden="true" />
-                  Back
-                </Button>
-                <p className="font-black">Players ({state.members.length})</p>
-                <div className="min-w-0 flex-1" />
-              </div>
-              <div className="min-h-0 overflow-y-auto p-3">
-                <ul className="flex flex-col gap-2">
-                  {state.members.map((member) => (
+          <div
+            className="absolute left-1/2 top-3 z-50 flex max-h-[calc(100%-1.5rem)] w-[min(28rem,calc(100%-1.5rem))] -translate-x-1/2 flex-col overflow-hidden rounded-2xl bg-overlay shadow-overlay"
+            role="dialog"
+            aria-label="Players"
+          >
+            <div className="flex items-center gap-2 bg-surface-secondary px-3 py-2">
+              <Button
+                size="sm"
+                variant="secondary"
+                onClick={() => setPanel(null)}
+                aria-label="Back to the game"
+              >
+                <ArrowLeft className="h-4 w-4" aria-hidden="true" />
+                Back
+              </Button>
+              <p className="font-black">Players ({state.members.length})</p>
+              <div className="min-w-0 flex-1" />
+            </div>
+            <div className="min-h-0 overflow-y-auto p-3">
+              <ul className="flex flex-col gap-2">
+                {state.members.map((member) => (
+                  <li
+                    key={member.memberId}
+                    className="flex items-center gap-2 rounded-2xl bg-surface-secondary px-3 py-2 text-sm"
+                  >
+                    <span className="min-w-0 flex-1 truncate font-bold">
+                      {member.displayName}
+                      {member.isSelf ? <span className="text-foreground/50"> (you)</span> : null}
+                    </span>
+                    {member.connected ? (
+                      <Badge color="success">Connected</Badge>
+                    ) : (
+                      <Badge color="danger">Disconnected</Badge>
+                    )}
+                    {state.amHost && !member.isSelf ? (
+                      <Button
+                        size="sm"
+                        variant="danger"
+                        soft
+                        onClick={() => setConfirmKickMemberId(member.memberId)}
+                      >
+                        Kick
+                        <span className="sr-only"> {member.displayName}</span>
+                      </Button>
+                    ) : null}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          </div>
+        ) : null}
+
+        {panel === "logs" ? (
+          <div
+            className="absolute left-1/2 top-3 z-50 flex max-h-[calc(100%-1.5rem)] w-[min(32rem,calc(100%-1.5rem))] -translate-x-1/2 flex-col overflow-hidden rounded-2xl bg-overlay shadow-overlay"
+            role="dialog"
+            aria-label="Logs"
+          >
+            <div className="flex items-center gap-2 bg-surface-secondary px-3 py-2">
+              <Button
+                size="sm"
+                variant="secondary"
+                onClick={() => setPanel(null)}
+                aria-label="Back to the game"
+              >
+                <ArrowLeft className="h-4 w-4" aria-hidden="true" />
+                Back
+              </Button>
+              <p className="font-black">Logs</p>
+              <div className="min-w-0 flex-1" />
+              <Button
+                size="sm"
+                variant="tertiary"
+                onClick={() => onClearLogs?.()}
+                disabled={state.runtimeLogs.length === 0}
+                title="Clear these logs"
+              >
+                <Eraser className="h-4 w-4" aria-hidden="true" />
+                Clear
+              </Button>
+            </div>
+            <div className="min-h-0 overflow-y-auto p-3">
+              {state.runtimeLogs.length === 0 ? (
+                <p className="rounded-2xl bg-surface-secondary p-6 text-center text-sm text-foreground/60">
+                  No logs yet — the game&apos;s console output will appear here.
+                </p>
+              ) : (
+                <ul className="flex flex-col gap-1.5 font-mono text-xs">
+                  {state.runtimeLogs.map((entry) => (
                     <li
-                      key={member.memberId}
-                      className="flex items-center gap-2 rounded-2xl bg-surface-secondary px-3 py-2 text-sm"
-                    >
-                      <span className="min-w-0 flex-1 truncate font-bold">
-                        {member.displayName}
-                        {member.isSelf ? <span className="text-foreground/50"> (you)</span> : null}
-                      </span>
-                      {member.connected ? (
-                        <Badge color="success">Connected</Badge>
-                      ) : (
-                        <Badge color="danger">Disconnected</Badge>
+                      key={entry.id}
+                      className={cn(
+                        "break-words rounded-2xl bg-surface-secondary px-2.5 py-1.5",
+                        entry.level === "error" && "bg-danger/10 text-danger",
+                        entry.level === "warn" && "bg-warning/10 text-warning",
                       )}
-                      {state.amHost && !member.isSelf ? (
-                        <Button
-                          size="sm"
-                          variant="danger"
-                          soft
-                          onClick={() => setConfirmKickMemberId(member.memberId)}
-                        >
-                          Kick
-                          <span className="sr-only"> {member.displayName}</span>
-                        </Button>
+                    >
+                      <span className="mr-2 text-foreground/40">
+                        {new Date(entry.timestamp).toLocaleTimeString([], {
+                          hour12: false,
+                          hour: "2-digit",
+                          minute: "2-digit",
+                          second: "2-digit",
+                        })}
+                      </span>
+                      <span className="font-bold">{entry.level}</span>
+                      <span className="ml-2">{entry.message}</span>
+                      {entry.details !== undefined ? (
+                        <pre className="mt-1 whitespace-pre-wrap text-[10px] text-foreground/60">
+                          {entry.details}
+                        </pre>
                       ) : null}
                     </li>
                   ))}
                 </ul>
-              </div>
+              )}
             </div>
-          </>
-        ) : null}
-
-        {panel === "logs" ? (
-          <>
-            <div
-              className="absolute inset-0 z-40"
-              onClick={() => setPanel(null)}
-              aria-hidden="true"
-              data-testid="logs-panel-backdrop"
-            />
-            <div
-              className="absolute left-1/2 top-3 z-50 flex max-h-[calc(100%-1.5rem)] w-[min(32rem,calc(100%-1.5rem))] -translate-x-1/2 flex-col overflow-hidden rounded-2xl bg-overlay shadow-overlay"
-              role="dialog"
-              aria-label="Logs"
-            >
-              <div className="flex items-center gap-2 bg-surface-secondary px-3 py-2">
-                <Button
-                  size="sm"
-                  variant="secondary"
-                  onClick={() => setPanel(null)}
-                  aria-label="Back to the game"
-                >
-                  <ArrowLeft className="h-4 w-4" aria-hidden="true" />
-                  Back
-                </Button>
-                <p className="font-black">Logs</p>
-                <div className="min-w-0 flex-1" />
-                <Button
-                  size="sm"
-                  variant="tertiary"
-                  onClick={() => onClearLogs?.()}
-                  disabled={state.runtimeLogs.length === 0}
-                  title="Clear these logs"
-                >
-                  <Eraser className="h-4 w-4" aria-hidden="true" />
-                  Clear
-                </Button>
-              </div>
-              <div className="min-h-0 overflow-y-auto p-3">
-                {state.runtimeLogs.length === 0 ? (
-                  <p className="rounded-2xl bg-surface-secondary p-6 text-center text-sm text-foreground/60">
-                    No logs yet — the game&apos;s console output will appear here.
-                  </p>
-                ) : (
-                  <ul className="flex flex-col gap-1.5 font-mono text-xs">
-                    {state.runtimeLogs.map((entry) => (
-                      <li
-                        key={entry.id}
-                        className={cn(
-                          "break-words rounded-2xl bg-surface-secondary px-2.5 py-1.5",
-                          entry.level === "error" && "bg-danger/10 text-danger",
-                          entry.level === "warn" && "bg-warning/10 text-warning",
-                        )}
-                      >
-                        <span className="mr-2 text-foreground/40">
-                          {new Date(entry.timestamp).toLocaleTimeString([], {
-                            hour12: false,
-                            hour: "2-digit",
-                            minute: "2-digit",
-                            second: "2-digit",
-                          })}
-                        </span>
-                        <span className="font-bold">{entry.level}</span>
-                        <span className="ml-2">{entry.message}</span>
-                        {entry.details !== undefined ? (
-                          <pre className="mt-1 whitespace-pre-wrap text-[10px] text-foreground/60">
-                            {entry.details}
-                          </pre>
-                        ) : null}
-                      </li>
-                    ))}
-                  </ul>
-                )}
-              </div>
-            </div>
-          </>
+          </div>
         ) : null}
 
         {/* Bound the browser overlay so the running game stays mounted and
              emergency controls remain usable above it. */}
         {panel === "browse" && !state.switchingGame ? (
-          <>
-            <div
-              className="absolute inset-0 z-40"
-              onClick={() => setPanel(null)}
-              aria-hidden="true"
-              data-testid="browse-panel-backdrop"
-            />
-            <div
-              className="absolute left-1/2 top-3 z-50 flex max-h-[calc(100%-1.5rem)] w-[min(42rem,calc(100%-1.5rem))] -translate-x-1/2 flex-col overflow-hidden rounded-2xl bg-overlay shadow-overlay"
-              role="dialog"
-              aria-label="Pick a game"
-            >
-              <div className="flex items-center gap-2 bg-surface-secondary px-3 py-2">
-                <p className="font-black">Pick a game</p>
-              </div>
-              <div className="min-h-0 overflow-y-auto p-3 md:p-4">
-                <GameBrowser
-                  compact
-                  onShowDetails={setLibraryGame}
-                  // Close the panel; fallback navigation to the current party route would be a no-op.
-                  onBack={() => setPanel(null)}
-                  inParty
-                />
-              </div>
+          <div
+            className="absolute left-1/2 top-3 z-50 flex max-h-[calc(100%-1.5rem)] w-[min(42rem,calc(100%-1.5rem))] -translate-x-1/2 flex-col overflow-hidden rounded-2xl bg-overlay shadow-overlay"
+            role="dialog"
+            aria-label="Pick a game"
+          >
+            <div className="flex items-center gap-2 bg-surface-secondary px-3 py-2">
+              <p className="font-black">Pick a game</p>
             </div>
-          </>
+            <div className="min-h-0 overflow-y-auto p-3 md:p-4">
+              <GameBrowser
+                compact
+                onShowDetails={setLibraryGame}
+                // Close the panel; fallback navigation to the current party route would be a no-op.
+                onBack={() => setPanel(null)}
+                inParty
+              />
+            </div>
+          </div>
         ) : null}
       </div>
 

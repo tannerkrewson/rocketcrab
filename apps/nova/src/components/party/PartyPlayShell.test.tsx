@@ -260,7 +260,7 @@ describe("PartyPlayShell in-game chrome", () => {
     };
     await openPopup();
     expect(screen.getByRole("dialog", { name: "Players" })).toBeInTheDocument();
-    await userEvent.click(screen.getByTestId("players-popup-backdrop"));
+    await userEvent.click(screen.getByTestId("panel-backdrop"));
     expect(screen.queryByRole("dialog", { name: "Players" })).not.toBeInTheDocument();
     await openPopup();
     await userEvent.keyboard("{Escape}");
@@ -268,6 +268,15 @@ describe("PartyPlayShell in-game chrome", () => {
     await openPopup();
     await userEvent.click(screen.getByRole("button", { name: /back to the game/i }));
     expect(screen.queryByRole("dialog", { name: "Players" })).not.toBeInTheDocument();
+  });
+
+  it("closes the menu when the game is tapped", async () => {
+    await renderShell(makeState());
+    expect(screen.queryByTestId("panel-backdrop")).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: /menu/i }));
+    await userEvent.click(screen.getByTestId("panel-backdrop"));
+    expect(screen.queryByRole("menu", { name: /game menu/i })).not.toBeInTheDocument();
+    expect(screen.queryByTestId("panel-backdrop")).not.toBeInTheDocument();
   });
 
   it("lets joiners browse and hides kick controls", async () => {
