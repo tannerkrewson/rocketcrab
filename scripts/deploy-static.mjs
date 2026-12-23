@@ -44,7 +44,7 @@ run("node", [
 ]);
 run("npx", [
   "--yes",
-  "wrangler@4.161.0",
+  "wrangler@4.177.0",
   "deploy",
   "--config",
   `deploy/${target}/wrangler.toml`,

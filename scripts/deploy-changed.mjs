@@ -9,7 +9,7 @@
 import { readFileSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 
-const WRANGLER = ["--yes", "wrangler@4.161.0"];
+const WRANGLER = ["--yes", "wrangler@4.177.0"];
 const SHA = /^[0-9a-f]{40}$/;
 
 // Files that never reach a deployed Worker.

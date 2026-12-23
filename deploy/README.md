@@ -93,8 +93,8 @@ Provision a dedicated Realtime TURN key for the deployment. Store its ID
 and bearer token as Wrangler secrets on the Nova Worker:
 
 ```sh
-npx --yes wrangler@4.161.0 secret put TURN_KEY_ID --config deploy/nova/wrangler.toml
-npx --yes wrangler@4.161.0 secret put TURN_KEY_API_TOKEN --config deploy/nova/wrangler.toml
+npx --yes wrangler@4.177.0 secret put TURN_KEY_ID --config deploy/nova/wrangler.toml
+npx --yes wrangler@4.177.0 secret put TURN_KEY_API_TOKEN --config deploy/nova/wrangler.toml
 ```
 
 Keep the token in your credential store. Cloudflare returns it when the key is
@@ -110,7 +110,7 @@ one. Rotating it moves every live party to a new code at its next renewal
 (invite links keep working).
 
 ```sh
-openssl rand -base64 32 | npx --yes wrangler@4.161.0 secret put CODE_HMAC_SECRET --config deploy/nova/wrangler.toml
+openssl rand -base64 32 | npx --yes wrangler@4.177.0 secret put CODE_HMAC_SECRET --config deploy/nova/wrangler.toml
 ```
 
 The Invisible Turnstile widget `rocketcrab` allows `rocketcrab.com`.
