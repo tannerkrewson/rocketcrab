@@ -5,6 +5,7 @@ import { toast } from "../lib/toast";
 import { BrandLogo } from "../components/layout/BrandLogo";
 import { InstallAppButton } from "../components/layout/InstallAppButton";
 import { buttonStyles } from "../components/ui/Button";
+import { isInParty } from "../lib/party/engine-types";
 import { usePartyEngine } from "../lib/party/use-party";
 import { clarityEvent } from "../lib/clarity";
 
@@ -24,12 +25,7 @@ function HomeComponent() {
       return;
     }
     leftRef.current = true;
-    const wasInParty =
-      state.phase === "lobby" ||
-      state.phase === "starting" ||
-      state.phase === "switching" ||
-      state.phase === "playing" ||
-      state.phase === "reconnecting";
+    const wasInParty = isInParty(state.phase);
     void engine.leaveParty().then(() => {
       if (wasInParty) {
         toast.success("You left the party.");

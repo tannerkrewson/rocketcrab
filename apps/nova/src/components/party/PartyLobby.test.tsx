@@ -131,8 +131,15 @@ async function renderLobby(state: PartyEngineState, handlers: Partial<PartyLobby
     path: "/",
     component: function LobbyWithState() {
       const [current, setCurrent] = useState(state);
+      const [browsing, setBrowsing] = useState(false);
       setLobbyState = setCurrent;
-      return lobby({ ...handlers, state: current } as PartyLobbyProps);
+      return lobby({
+        browsing,
+        onBrowse: () => setBrowsing(true),
+        onBrowseClose: () => setBrowsing(false),
+        ...handlers,
+        state: current,
+      } as PartyLobbyProps);
     },
   });
   const routeTree = rootRoute.addChildren([libraryRoute, joinRoute, gameDetailsRoute, lobbyRoute]);

@@ -1,6 +1,6 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { RouterProvider, createMemoryHistory, createRouter } from "@tanstack/react-router";
-import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { ReactNode } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -188,6 +188,7 @@ beforeEach(async () => {
   clearPartyRecovery();
   resetPartyIdentityForTests();
   resetInviteImportForTests();
+  window.sessionStorage.clear();
   window.history.pushState({}, "", "/party");
 });
 
@@ -352,6 +353,99 @@ describe("/party", () => {
     renderParty("/party");
     await waitFor(() => expect(stubEngine.joinByInvite).toHaveBeenCalledWith({ secret }));
     expect(stubEngine.createParty).not.toHaveBeenCalled();
+  });
+
+  describe("history and leaving", () => {
+    const setPhase = (state: PartyEngineState) =>
+      act(() => {
+        stubs.state = state;
+        for (const handler of stubs.handlers) handler(state);
+      });
+
+    it("opens the game list as a history entry and returns to the lobby's own entry", async () => {
+      stubs.started = true;
+      const router = renderParty("/party");
+      const lobbyKey = router.history.location.state.__TSR_key;
+      fireEvent.click(await screen.findByRole("button", { name: "Browse games" }));
+      await waitFor(() => expect(router.state.location.href).toBe("/party?browse=true"));
+      fireEvent.click(await screen.findByRole("button", { name: "Back" }));
+      expect(await screen.findByText("Welcome to rocketcrab!")).toBeInTheDocument();
+      expect(router.history.location.state.__TSR_key).toBe(lobbyKey);
+
+      // Picking from a game's page skips back over the list as well.
+      fireEvent.click(screen.getByRole("button", { name: "Browse games" }));
+      fireEvent.click(await screen.findByRole("button", { name: /Very simple/ }));
+      fireEvent.click(await screen.findByRole("link", { name: /QwiqWit/ }));
+      fireEvent.click(await screen.findByRole("button", { name: "Select game" }));
+      expect(await screen.findByText("Welcome to rocketcrab!")).toBeInTheDocument();
+      expect(router.history.location.state.__TSR_key).toBe(lobbyKey);
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    });
+
+    it("closes the list opened by its URL without adding an entry", async () => {
+      stubs.started = true;
+      const router = renderParty("/party?browse=true");
+      fireEvent.click(await screen.findByRole("button", { name: "Back" }));
+      expect(await screen.findByText("Welcome to rocketcrab!")).toBeInTheDocument();
+      expect(router.state.location.href).toBe("/party");
+      expect(router.history.canGoBack()).toBe(false);
+    });
+
+    it("closes the list when a game starts", async () => {
+      stubs.started = true;
+      const router = renderParty("/party?browse=true");
+      await screen.findByRole("button", { name: "Back" });
+      setPhase({ ...ACTIVE_STATE, phase: "playing" });
+      await waitFor(() => expect(router.state.location.href).toBe("/party"));
+    });
+
+    it("asks before going somewhere that ends the party", async () => {
+      stubs.started = true;
+      const router = renderParty("/party");
+      await screen.findByText("Welcome to rocketcrab!");
+      for (const to of ["/", "/join"] as const) {
+        void router.navigate({ to });
+        fireEvent.click(await screen.findByRole("button", { name: "Stay in party" }));
+        await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+        expect(router.state.location.pathname).toBe("/party");
+      }
+      expect(stubEngine.leaveParty).not.toHaveBeenCalled();
+
+      stubEngine.leaveParty.mockImplementationOnce(async () => {
+        stubs.started = false;
+        return undefined;
+      });
+      void router.navigate({ to: "/" });
+      const dialog = await screen.findByRole("dialog", { name: "Leave the party?" });
+      fireEvent.click(within(dialog).getByRole("button", { name: "Leave party" }));
+      await waitFor(() => expect(router.state.location.pathname).toBe("/"));
+      expect(stubEngine.leaveParty).toHaveBeenCalledTimes(1);
+    });
+
+    it("lets a page that keeps the party open from the lobby, but not mid-game", async () => {
+      stubs.started = true;
+      const router = renderParty("/party");
+      await screen.findByText("Welcome to rocketcrab!");
+      await act(() => router.navigate({ to: "/privacy" }));
+      expect(router.state.location.pathname).toBe("/privacy");
+      await act(() => router.navigate({ to: "/party" }));
+      setPhase({ ...ACTIVE_STATE, phase: "playing" });
+      void router.navigate({ to: "/privacy" });
+      expect(await screen.findByRole("dialog", { name: "Leave the party?" })).toBeInTheDocument();
+      expect(router.state.location.pathname).toBe("/party");
+    });
+
+    it("drops the question when the player is kicked", async () => {
+      stubs.started = true;
+      const router = renderParty("/party");
+      await screen.findByText("Welcome to rocketcrab!");
+      void router.navigate({ to: "/" });
+      await screen.findByRole("dialog", { name: "Leave the party?" });
+      setPhase({ ...ACTIVE_STATE, phase: "removed" });
+      await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+      expect(screen.getByText("You were removed from the party")).toBeInTheDocument();
+      expect(router.state.location.pathname).toBe("/party");
+    });
   });
 
   describe("host URL normalization to /<code>", () => {

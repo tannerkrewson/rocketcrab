@@ -10,6 +10,7 @@ import { ErrorPanel } from "../components/ui/ErrorPanel";
 import { LoadingState } from "../components/ui/LoadingState";
 import { buttonStyles } from "../components/ui/Button";
 import { primeChallenge } from "../lib/party/turnstile";
+import { useReturnToLobby } from "../lib/party/lobby-history";
 import { usePartyEngine } from "../lib/party/use-party";
 import { takePartySource } from "../lib/party/source-handoff";
 import { getSavedPlayerName } from "../lib/party/identity";
@@ -140,6 +141,13 @@ function PartyPage() {
     }
   }, [created, startingGame, search.browse, navigate]);
 
+  const returnToLobby = useReturnToLobby();
+  // A game that starts while browsing should end back in the lobby.
+  const staleBrowse = state.phase === "playing" && search.browse === true;
+  useEffect(() => {
+    if (staleBrowse) void navigate({ to: "/party", search: {}, replace: true });
+  }, [staleBrowse, navigate]);
+
   const handleRetry = () => {
     startedRef.current = false;
     setLoadError(null);
@@ -150,7 +158,11 @@ function PartyPage() {
     return (
       <PartyExperience
         onLeft={() => void navigate({ to: "/" })}
-        initialBrowse={search.browse === true}
+        browsing={search.browse === true}
+        onBrowse={() =>
+          void navigate({ to: "/party", search: { browse: true }, state: { lobbyDistance: 1 } })
+        }
+        onBrowseClose={returnToLobby}
       />
     );
   }

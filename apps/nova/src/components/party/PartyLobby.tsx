@@ -23,8 +23,10 @@ export interface PartyLobbyProps {
   onKickMember: (memberId: string) => void;
   /** Rename the local player (from the lobby's rename dialog). */
   onEditName: (name: string) => void;
-  /** Restore browse mode when returning from game details. */
-  initialBrowsing?: boolean;
+  /** The game list is open. The URL holds this, so the browser's Back closes it. */
+  browsing: boolean;
+  onBrowse: () => void;
+  onBrowseClose: () => void;
   /** Title of the game the party just finished, while it is still selected. */
   playedTitle?: string | null;
 }
@@ -86,7 +88,9 @@ export function PartyLobby({
   onLeave,
   onKickMember,
   onEditName,
-  initialBrowsing = false,
+  browsing,
+  onBrowse,
+  onBrowseClose,
   playedTitle = null,
 }: PartyLobbyProps) {
   const installAvailable = useAppInstallAvailable();
@@ -98,7 +102,6 @@ export function PartyLobby({
     kickNameRef.current =
       state.members.find((member) => member.memberId === kickPending)?.displayName ?? kickPending;
   }
-  const [browsing, setBrowsing] = useState(initialBrowsing);
   const [renaming, setRenaming] = useState(false);
 
   // A Nova game from someone else can be saved to this player's games.
@@ -158,7 +161,7 @@ export function PartyLobby({
     return (
       <div className="mx-auto flex w-full max-w-xl flex-col gap-4">
         <section aria-label="Pick a game" className="flex flex-col gap-3">
-          <GameBrowser compact onBack={() => setBrowsing(false)} inParty />
+          <GameBrowser compact onBack={onBrowseClose} inParty />
         </section>
       </div>
     );
@@ -213,6 +216,7 @@ export function PartyLobby({
                 to="/game/$gameId"
                 params={{ gameId: state.game.gameId }}
                 search={{ from: "party" }}
+                state={{ lobbyDistance: 1 }}
                 onClick={clearBrowseContext}
                 className={buttonStyles("default", "md", undefined, true)}
               >
@@ -238,7 +242,7 @@ export function PartyLobby({
             // Always open at the top-level menu; only returning from a
             // game's details page restores the last category.
             clearBrowseContext();
-            setBrowsing(true);
+            onBrowse();
           }}
         >
           <Gamepad2 className="h-5 w-5" aria-hidden="true" />

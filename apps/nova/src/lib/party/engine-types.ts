@@ -94,6 +94,17 @@ export type PartyPhase =
   | "removed"
   | "error";
 
+/** True once there is a party to leave, unlike setup, failure, and removal. */
+export function isInParty(phase: PartyPhase): boolean {
+  return (
+    phase === "lobby" ||
+    phase === "starting" ||
+    phase === "switching" ||
+    phase === "playing" ||
+    phase === "reconnecting"
+  );
+}
+
 /**
  * Invite discovery versus waiting for the first private-room peer.
  * Null outside the joining phase.

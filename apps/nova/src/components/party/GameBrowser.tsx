@@ -1,6 +1,6 @@
 import type { SavedGame } from "@rocketcrab/core";
 import { Badge } from "../ui/Badge";
-import { Link, useNavigate } from "@tanstack/react-router";
+import { Link, useNavigate, type HistoryState } from "@tanstack/react-router";
 import { ArrowLeft, ArrowRight, Search } from "lucide-react";
 import { useMemo, useState } from "react";
 import { cn } from "../../lib/cn";
@@ -65,6 +65,11 @@ function matchesQuery(game: CatalogGame, query: string): boolean {
   return haystack.includes(query.toLowerCase());
 }
 
+/** Details opened from the lobby's list are one entry further from the lobby. */
+function detailsHistoryState({ lobbyDistance }: HistoryState): HistoryState {
+  return lobbyDistance === undefined ? {} : { lobbyDistance: lobbyDistance + 1 };
+}
+
 /** onOpen records the category before details navigation so Back can restore it. */
 function GameCard({
   game,
@@ -108,6 +113,7 @@ function GameCard({
       to="/game/$gameId"
       params={{ gameId: game.id }}
       search={detailOrigin === undefined ? undefined : { from: detailOrigin }}
+      state={detailsHistoryState}
       onClick={onOpen}
       className="group flex items-center justify-between gap-3 glass rounded-2xl px-4 py-3 transition-colors hover:bg-surface-tertiary"
     >
@@ -160,6 +166,7 @@ function SavedGameRow({
         to="/game/$gameId"
         params={{ gameId: game.id }}
         search={detailOrigin === undefined ? undefined : { from: detailOrigin }}
+        state={detailsHistoryState}
         onClick={onOpen}
         className="flex min-w-0 flex-1 items-center justify-between gap-3"
       >
@@ -624,6 +631,7 @@ function FriendsGamesList({
                 to="/game/$gameId"
                 params={{ gameId: game.gameId }}
                 search={{ from: "party-browse" }}
+                state={detailsHistoryState}
                 onClick={onOpen}
                 className={className}
               >

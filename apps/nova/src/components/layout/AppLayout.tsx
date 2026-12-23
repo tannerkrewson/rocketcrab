@@ -1,5 +1,6 @@
 import { Outlet, useRouterState } from "@tanstack/react-router";
 import { SiteBackground } from "../backgrounds/SiteBackground";
+import { PartyLeaveGuard } from "../party/PartyLeaveGuard";
 import { SiteFooter } from "./SiteFooter";
 
 /** Nova's build and editor pages get blue molten metal. */
@@ -20,6 +21,7 @@ export function AppLayout() {
         <Outlet />
       </main>
       <SiteFooter />
+      <PartyLeaveGuard />
     </div>
   );
 }

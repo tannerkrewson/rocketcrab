@@ -1,4 +1,4 @@
-import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
+import { createFileRoute, Link, useLocation, useNavigate, useRouter } from "@tanstack/react-router";
 import { toast } from "../lib/toast";
 import { Badge } from "../components/ui/Badge";
 import { ArrowLeft, BookOpen, ExternalLink, PartyPopper, Pencil, Users } from "lucide-react";
@@ -18,6 +18,7 @@ import type { SharedPartyGame } from "../lib/party/engine";
 import { categoriesOf, displayUrlText, findCatalogGame, playerCountText } from "../lib/catalog";
 import { selectCatalogGame } from "../lib/catalog/select";
 import { readBrowseContext } from "../lib/browse/back-context";
+import { useReturnToLobby } from "../lib/party/lobby-history";
 import { usePartyEngine } from "../lib/party/use-party";
 
 export const Route = createFileRoute("/game/$gameId")({
@@ -61,6 +62,11 @@ export function BrowseGamePage() {
   const { gameId } = Route.useParams();
   const { from } = Route.useSearch();
   const navigate = useNavigate();
+  const router = useRouter();
+  const returnToLobby = useReturnToLobby();
+  const openedFromLobby = useLocation({
+    select: (location) => location.state.lobbyDistance !== undefined,
+  });
   const prebuilt = findCatalogGame(gameId);
   const savedQuery = useSavedGame(prebuilt === undefined ? gameId : "");
   const { state, engine } = usePartyEngine();
@@ -98,6 +104,12 @@ export function BrowseGamePage() {
         browse: partyBrowseBack ? true : undefined,
         gameId: undefined,
         title: undefined,
+      }}
+      onClick={(event) => {
+        // The page this links to is the previous history entry; reuse it.
+        if (!openedFromLobby || event.metaKey || event.ctrlKey || event.shiftKey) return;
+        event.preventDefault();
+        router.history.back();
       }}
       className={buttonStyles("default", "md", "self-start", true)}
       title={backLabel}
@@ -146,10 +158,7 @@ export function BrowseGamePage() {
     setSelecting(true);
     try {
       await pick();
-      await navigate({
-        to: "/party",
-        search: { gameId: undefined, title: undefined },
-      });
+      returnToLobby();
     } catch (error) {
       toast.danger(`Couldn't select that game: ${errorMessage(error)}`);
       setSelecting(false);

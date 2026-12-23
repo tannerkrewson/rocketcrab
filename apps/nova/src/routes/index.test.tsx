@@ -9,6 +9,7 @@ const { toastMock, partyStub } = vi.hoisted(() => {
   const party: { active: boolean; phase: string } = { active: false, phase: "lobby" };
   const engine = {
     isActive: vi.fn(() => party.active),
+    getState: vi.fn(() => ({ phase: party.active ? party.phase : "idle" })),
     leaveParty: vi.fn(async () => undefined),
   };
   return {

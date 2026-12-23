@@ -6,6 +6,7 @@ import { PROTOCOL_VERSION } from "@rocketcrab/protocol";
 import { cn } from "../../lib/cn";
 import { usePartyEngine } from "../../lib/party/use-party";
 import type { PartyEngineState } from "../../lib/party/engine";
+import { isInParty } from "../../lib/party/engine-types";
 import { SIGNALING_OUTAGE_MESSAGE } from "../../lib/party/signaling-outage";
 import { findCatalogGame } from "../../lib/catalog";
 import { selectCatalogGame } from "../../lib/catalog/select";
@@ -15,11 +16,13 @@ import { Card } from "../ui/Card";
 import { ErrorPanel } from "../ui/ErrorPanel";
 import { LoadingState } from "../ui/LoadingState";
 import { ExternalGameFrame } from "./ExternalGameFrame";
-import { PartyLobby } from "./PartyLobby";
+import { PartyLobby, type PartyLobbyProps } from "./PartyLobby";
 import { PartyPlayShell } from "./PartyPlayShell";
 import { PartyReconnectScreen } from "./PartyReconnectScreen";
 import { PartyAddressHeader, PartyShellHeader } from "./PartyShellHeader";
 import { PeerLinkAlert } from "./PeerLinkAlert";
+
+type LobbyBrowsing = Pick<PartyLobbyProps, "browsing" | "onBrowse" | "onBrowseClose">;
 
 /**
  * Party lifecycle view. The lobby boots the runtime invisibly for readiness;
@@ -27,21 +30,17 @@ import { PeerLinkAlert } from "./PeerLinkAlert";
  */
 export function PartyExperience({
   onLeft,
-  initialBrowse = false,
+  browsing,
+  onBrowse,
+  onBrowseClose,
 }: {
   onLeft?: () => void;
-  initialBrowse?: boolean;
-}) {
+} & LobbyBrowsing) {
   const { state, engine, bindContainer } = usePartyEngine();
 
   const handleLeave = async () => {
     // Failed setup has no party to leave, so do not toast that the player left.
-    const wasInParty =
-      state.phase === "lobby" ||
-      state.phase === "starting" ||
-      state.phase === "switching" ||
-      state.phase === "playing" ||
-      state.phase === "reconnecting";
+    const wasInParty = isInParty(state.phase);
     await engine.leaveParty();
     if (wasInParty) {
       toast.success("You left the party.");
@@ -189,7 +188,7 @@ export function PartyExperience({
         handleEditName,
         handleKickMember,
         onLeft,
-        initialBrowse,
+        { browsing, onBrowse, onBrowseClose },
         played !== null && state.game?.gameId === played.gameId ? played.title : null,
       )}
     </div>
@@ -213,9 +212,9 @@ function renderPhase(
   handleLeave: () => Promise<void>,
   handleEditName: (name: string) => void,
   handleKickMember: (memberId: string) => void,
-  onLeft?: () => void,
-  initialBrowse = false,
-  playedTitle: string | null = null,
+  onLeft: (() => void) | undefined,
+  lobbyBrowsing: LobbyBrowsing,
+  playedTitle: string | null,
 ) {
   switch (state.phase) {
     case "creating":
@@ -248,7 +247,7 @@ function renderPhase(
           onLeave={() => void handleLeave()}
           onKickMember={handleKickMember}
           onEditName={handleEditName}
-          initialBrowsing={initialBrowse}
+          {...lobbyBrowsing}
           playedTitle={playedTitle}
         />
       );
