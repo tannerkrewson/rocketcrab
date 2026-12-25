@@ -22,7 +22,7 @@ import type {
   PartySecretDerivation,
   PartyNotice,
   PartyEngineConfig,
-  PartySourceSpec,
+  PartyGameSelection,
   SharedPartyGameSource,
 } from "./engine-types";
 import {
@@ -46,7 +46,7 @@ interface PartyEngineDefaults {
 
 /** Retained for the error screen's retry action. */
 type LastSetup =
-  | { kind: "create"; input: PartySourceSpec | undefined }
+  | { kind: "create"; input: PartyGameSelection | undefined }
   | { kind: "join-invite"; input: { secret: string } };
 
 /** A stable member identity; defaults to the page identity. */
@@ -72,6 +72,8 @@ export class PartyResources extends PartyEngineModel {
   readonly removedMemberIds = new Set<MemberId>();
 
   party: PartySession | null = null;
+  /** The external pick waiting for its room; a later pick replaces it. */
+  pendingPick: { readonly title: string } | null = null;
   /** Someone else has joined this party (recorded for reload rejoin). */
   recoveryWithOthers = false;
   signalingOutageVisible = false;

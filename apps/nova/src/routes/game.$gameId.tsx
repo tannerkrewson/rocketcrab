@@ -341,7 +341,6 @@ export function BrowseGamePage() {
 
   const hasLinks = Boolean(prebuilt.displayUrlHref || prebuilt.donationUrlHref);
   const players = playerCountText(prebuilt);
-  const hosted = prebuilt.play.kind === "nova";
   return (
     <GamePageLayout header={header} backLink={backLink}>
       <GameHero
@@ -370,21 +369,11 @@ export function BrowseGamePage() {
         actions={
           <>
             {notInParty ? (
-              // External rooms are created in the lobby, so only hosted Nova games
-              // can be preselected via URL.
               <Link
                 to="/party"
-                search={
-                  hosted
-                    ? { gameId: prebuilt.id, title: prebuilt.name }
-                    : { gameId: undefined, title: undefined }
-                }
+                search={{ gameId: prebuilt.id, title: prebuilt.name }}
                 className={buttonStyles("primary", "lg")}
-                title={
-                  hosted
-                    ? "Create a party with this game"
-                    : "Start a party and pick this game in the lobby"
-                }
+                title="Create a party with this game"
               >
                 <PartyPopper className="h-4 w-4" aria-hidden="true" />
                 Start party

@@ -21,9 +21,8 @@ import {
   type ImportedInvite,
 } from "../lib/party/invite-import";
 import { gameRepository } from "../lib/games/instance";
-import { findCatalogGame, type NovaCatalogGame } from "../lib/catalog";
-import { hostedNovaSourceSpec, selectCatalogGame } from "../lib/catalog/select";
-import { toast } from "../lib/toast";
+import { findCatalogGame } from "../lib/catalog";
+import { catalogGameSelection } from "../lib/catalog/select";
 
 export const Route = createFileRoute("/party")({
   validateSearch: (search: Record<string, unknown>): PartySearch => ({
@@ -98,36 +97,34 @@ function PartyPage() {
     const title = search.title ?? "Untitled game";
     startedRef.current = true;
     setLoadError(null);
+    let loading = true;
     void (async () => {
       try {
-        // A hosted Nova game from the list is downloaded; the editor may hand
-        // over source via sessionStorage; otherwise load the saved game.
+        // Listed games resolve themselves; the editor may hand over source via
+        // sessionStorage; otherwise load the saved game.
         const listed = findCatalogGame(gameId);
-        if (listed?.play.kind === "nova") {
-          await engine.createParty(await hostedNovaSourceSpec(listed as NovaCatalogGame));
-          return;
-        }
-        if (listed?.play.kind === "external") {
-          // External games' Start party links (/transfer/<id>) land here.
-          await engine.createParty();
-          if (engine.isActive()) {
-            void selectCatalogGame(engine, listed).catch((error: unknown) =>
-              toast.danger(`Couldn't select ${listed.name}: ${errorMessage(error)}`),
-            );
-          }
-          return;
-        }
-        const source = takePartySource(gameId) ?? (await gameRepository.read(gameId)).html;
-        await engine.createParty({
-          gameId,
-          title,
-          source,
-          apiVersion: PROTOCOL_VERSION,
-        });
+        const selection =
+          listed !== undefined
+            ? await catalogGameSelection(listed)
+            : {
+                gameId,
+                title,
+                source: takePartySource(gameId) ?? (await gameRepository.read(gameId)).html,
+                apiVersion: PROTOCOL_VERSION,
+              };
+        if (!loading) return;
+        loading = false;
+        await engine.createParty(selection);
       } catch (error) {
         setLoadError(errorMessage(error));
       }
     })();
+    return () => {
+      // Leaving the page while the game loads must not start a party later.
+      if (!loading) return;
+      loading = false;
+      startedRef.current = false;
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [engine, search.gameId, search.title, attempt, needsName, importing, invite]);
 

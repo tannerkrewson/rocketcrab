@@ -140,6 +140,8 @@ export type PartyGameSelection =
 export interface PartyEngineState {
   readonly phase: PartyPhase;
   readonly switchingGame?: boolean;
+  /** Title of the external game whose room this host is creating. */
+  readonly settingUpGame?: string | null;
   /** Human-readable progress for the creating/joining phases. */
   readonly phaseDetail: string | null;
   readonly joinStage: JoinStage;

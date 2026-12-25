@@ -159,8 +159,11 @@ export class PartyEngine {
 
   private readonly joinErrorNoticesShown = new Set<string>();
 
-  /** An omitted source opens an empty lobby; a supplied source is announced immediately. */
-  async createParty(input?: PartySourceSpec): Promise<void> {
+  /**
+   * An omitted game opens an empty lobby. A Nova source is announced
+   * immediately; an external game is picked once the lobby is open.
+   */
+  async createParty(input?: PartyGameSelection): Promise<void> {
     if (this.state.leaveInFlight !== null && !(await this.waitForLeaveBeforeSetup())) return;
     if (this.rejectUnsafeSetup()) return;
     this.prepareSetup();
@@ -184,7 +187,9 @@ export class PartyEngine {
       this.state.pendingSetupTransport = null;
       // A session belongs to one game, so set the game before attaching the session.
       this.state.selectGame(
-        input === undefined ? null : { kind: "nova", gameId: input.gameId, title: input.title },
+        input === undefined || input.kind === "external"
+          ? null
+          : { kind: "nova", gameId: input.gameId, title: input.title },
       );
       await this.establish(party);
       if (setup.signal.aborted) return;
@@ -194,7 +199,12 @@ export class PartyEngine {
       this.state.lastSetup = null;
       this.saveRecovery();
       this.emit();
-      if (input !== undefined) {
+      if (input?.kind === "external") {
+        void this.selectExternalGame(party, input.gameId).catch((error: unknown) => {
+          this.addNotice("error", "game-setup-failed", errorMessage(error));
+          this.emit();
+        });
+      } else if (input !== undefined) {
         void this.registerSource(input).catch((error: unknown) => {
           if (this.state.party !== party) return;
           this.addNotice(
@@ -827,6 +837,7 @@ export class PartyEngine {
     this.state.unsubParty = null;
     const party = this.state.party;
     this.state.party = null;
+    this.state.pendingPick = null;
     if (party !== null) {
       try {
         await party.leave();
@@ -1206,6 +1217,7 @@ export class PartyEngine {
       await this.selectExternalGame(party, selection.gameId);
       return;
     }
+    this.state.pendingPick = null;
     if (this.state.phase === "playing") this.beginGameSwitch();
     const { kind: _kind, ...input } = selection;
     this.state.selectGame({ kind: "nova", gameId: input.gameId, title: input.title });
@@ -1233,16 +1245,25 @@ export class PartyEngine {
     if (game === undefined) throw new Error(`Unknown game "${gameId}".`);
 
     const phase = this.state.phase;
+    const pick = { title: game.name };
+    // Rooms can take a while to create, so the host may pick again meanwhile.
+    const current = () =>
+      this.state.party === party && !this.state.leaving && this.state.pendingPick === pick;
+    let picked = false;
+    this.state.pendingPick = pick;
+    this.emit();
     try {
       const room = await game.play.createRoom();
-      if (this.state.party !== party || !party.amHost || this.state.leaving) return;
+      if (!current() || !party.amHost) return;
       if (this.state.phase !== phase) {
         throw new Error("The party changed while setting up the room. Try again.");
       }
       this.externalRoomCreatedAt = performance.now();
       const announcement = { gameId, room, creatorMemberId: this.state.identity.memberId };
       await party.announceExternalRoom(announcement);
-      if (this.state.party !== party || this.state.leaving) return;
+      if (!current()) return;
+      picked = true;
+      this.state.pendingPick = null;
       const switching = this.state.phase === "playing";
       if (switching) this.beginGameSwitch();
       this.state.selectGame({
@@ -1262,7 +1283,14 @@ export class PartyEngine {
       this.emit();
     } catch (error) {
       if (this.state.party !== party || this.state.leaving) return;
+      // A failed room no longer matters once another game was picked.
+      if (!picked && this.state.pendingPick !== pick) return;
       throw new Error(`Couldn't set up ${game.name}: ${errorMessage(error)}`, { cause: error });
+    } finally {
+      if (this.state.pendingPick === pick) {
+        this.state.pendingPick = null;
+        this.emit();
+      }
     }
   }
 
@@ -2437,7 +2465,10 @@ export class PartyEngine {
 
     // Only lobby UI offers start; blocked reasons describe game gates rather than phase.
     let startBlockedReason: string | null = null;
-    if (this.state.game === null) {
+    const settingUpGame = this.state.pendingPick?.title ?? null;
+    if (this.state.game === null && settingUpGame !== null) {
+      startBlockedReason = `${settingUpGame} is still being set up.`;
+    } else if (this.state.game === null) {
       startBlockedReason = "Pick a game before starting the party.";
     } else if (ended) {
       startBlockedReason = "The game ended; leave the party to play again.";
@@ -2448,6 +2479,7 @@ export class PartyEngine {
     return {
       phase: this.state.phase,
       switchingGame: this.cancelGameSwitch !== null,
+      settingUpGame,
       phaseDetail: this.state.phaseDetail,
       joinStage: this.state.joinStage,
       reconnectAttempts: this.state.reconnectAttempts,

@@ -289,6 +289,12 @@ describe("PartyLobby", () => {
     expect(screen.queryByText(/pick a game before starting/i)).not.toBeInTheDocument();
   });
 
+  it("says which game is being set up instead of asking for one", async () => {
+    await renderLobby(makeState({ game: null, canStart: false, settingUpGame: "QwiqWit" }));
+    expect(screen.getByText("Setting up QwiqWit…")).toBeInTheDocument();
+    expect(screen.queryByText(/you must select a game/i)).not.toBeInTheDocument();
+  });
+
   it("explains why starting is blocked without starting the game", async () => {
     const onStart = vi.fn();
     await renderLobby(makeState(), { onStart });

@@ -260,6 +260,25 @@ describe("/party", () => {
     }
   });
 
+  it("does not start a party when the player leaves while the game downloads", async () => {
+    updatePartyDisplayName("Ada");
+    let finish!: (response: Response) => void;
+    const fetchMock = vi.fn(() => new Promise<Response>((resolve) => (finish = resolve)));
+    vi.stubGlobal("fetch", fetchMock);
+    try {
+      const router = renderParty("/party?gameId=hosted-quiz&title=Hosted%20Quiz");
+      await waitFor(() => expect(fetchMock).toHaveBeenCalled());
+      await act(() => router.navigate({ to: "/about" }));
+      await act(async () => {
+        finish(new Response(SAVED_HTML, { status: 200 }));
+        await new Promise((resolve) => setTimeout(resolve, 0));
+      });
+      expect(stubEngine.createParty).not.toHaveBeenCalled();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it("prefers the editor's handed-off source over the saved game", async () => {
     updatePartyDisplayName("Ada");
     const game = await gameRepository.create({ title: "Rocket Rumble", html: SAVED_HTML });
@@ -597,12 +616,11 @@ describe("external-game links", () => {
     updatePartyDisplayName("Ada");
     const router = renderParty("/transfer/qwiqwit");
     await waitFor(() =>
-      expect(stubEngine.selectGame).toHaveBeenCalledWith({
+      expect(stubEngine.createParty).toHaveBeenCalledWith({
         kind: "external",
         gameId: "qwiqwit",
       }),
     );
-    expect(stubEngine.createParty).toHaveBeenCalledWith();
     await waitFor(() => expect(router.state.location.href).toBe("/party"));
   });
 

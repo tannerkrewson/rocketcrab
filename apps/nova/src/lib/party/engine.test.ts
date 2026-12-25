@@ -2075,6 +2075,16 @@ describe("party engine — rename announcements", () => {
   });
 });
 
+function deferredRoom() {
+  let resolve!: (room: ExternalRoom) => void;
+  let reject!: (error: Error) => void;
+  const promise = new Promise<ExternalRoom>((onResolve, onReject) => {
+    resolve = onResolve;
+    reject = onReject;
+  });
+  return { promise, resolve, reject };
+}
+
 describe("party engine — external games, kick, and reload", () => {
   it("shares an external room: the host creates it once, the joiner joins the same room", async () => {
     const world = makeWorld();
@@ -3661,6 +3671,84 @@ describe("party engine — lifecycle cleanup", () => {
       connect.mockRestore();
     }
   });
+
+  it("starts a party with an external game, and says so when its room fails", async () => {
+    const world = makeWorld();
+    const external = EXTERNAL_GAMES[0]!;
+    const rooms: Array<ReturnType<typeof deferredRoom>> = [];
+    const connect = vi.spyOn(external.play, "createRoom").mockImplementation(() => {
+      const room = deferredRoom();
+      rooms.push(room);
+      return room.promise;
+    });
+    const start = async (player: Player) => {
+      const created = player.engine.createParty({ kind: "external", gameId: external.id });
+      for (let i = 0; i < 8; i += 1) {
+        await flush();
+        world.clock.advance(1_000);
+      }
+      await settle(world);
+      await created;
+      expect(player.engine.getState()).toMatchObject({
+        phase: "lobby",
+        game: null,
+        settingUpGame: external.name,
+      });
+    };
+    try {
+      const a = makePlayer(world, "a");
+      await start(a);
+      rooms[0]!.resolve({ url: "https://external.example/room" });
+      await settle(world);
+      expect(a.engine.getState()).toMatchObject({
+        game: { kind: "external", gameId: external.id },
+        settingUpGame: null,
+        canStart: true,
+      });
+
+      const b = makePlayer(world, "b");
+      await start(b);
+      rooms[1]!.reject(new Error("offline"));
+      await settle(world);
+      expect(b.engine.getState()).toMatchObject({
+        phase: "lobby",
+        game: null,
+        settingUpGame: null,
+      });
+      expect(b.engine.getState().notices.at(-1)).toMatchObject({
+        level: "error",
+        message: `Couldn't set up ${external.name}: offline`,
+      });
+    } finally {
+      connect.mockRestore();
+    }
+  });
+
+  it.each(["resolves", "rejects"])(
+    "keeps a later pick when an earlier external room %s",
+    async (outcome) => {
+      const world = makeWorld();
+      const a = makePlayer(world, "a");
+      await runCreate(a, world);
+      const external = EXTERNAL_GAMES[0]!;
+      const room = deferredRoom();
+      const connect = vi.spyOn(external.play, "createRoom").mockReturnValue(room.promise);
+      try {
+        const slow = a.engine.selectGame({ kind: "external", gameId: external.id });
+        await a.engine.selectGame({ ...GAME, gameId: "later-pick" });
+        if (outcome === "resolves") room.resolve({ url: "https://external.example/room" });
+        else room.reject(new Error("offline"));
+        await slow;
+        await settle(world);
+        expect(a.engine.getState()).toMatchObject({
+          game: { kind: "nova", gameId: "later-pick" },
+          settingUpGame: null,
+        });
+      } finally {
+        connect.mockRestore();
+      }
+    },
+  );
 
   it("an external game whose room finishes creating after the party is left does not reach the next party", async () => {
     const world = makeWorld();

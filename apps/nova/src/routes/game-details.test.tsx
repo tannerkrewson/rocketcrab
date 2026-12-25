@@ -298,7 +298,7 @@ describe("/game/:gameId — saved games and party selection", () => {
     const start = await screen.findByRole("link", { name: "Start party" });
     expect(start.className).toContain("button--primary");
     expect(start.className).toContain("button--lg");
-    expect(start.getAttribute("href")).toBe("/party");
+    expect(start.getAttribute("href")).toBe("/party?gameId=qwiqwit&title=QwiqWit");
     expect(screen.queryByRole("link", { name: /Play game/ })).not.toBeInTheDocument();
   });
 });

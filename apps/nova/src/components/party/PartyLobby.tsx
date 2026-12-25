@@ -8,6 +8,7 @@ import { InstallAppButton } from "../layout/InstallAppButton";
 import { useAppInstallAvailable } from "../../lib/app-install";
 import { Button, buttonStyles } from "../ui/Button";
 import { GameBrowser } from "./GameBrowser";
+import { LoadingState } from "../ui/LoadingState";
 import { NameEntry } from "./NameEntry";
 import { Dialog } from "../ui/Dialog";
 import { PartyInvite } from "./PartyInvite";
@@ -112,6 +113,7 @@ export function PartyLobby({
 
   const hostName =
     state.members.find((member) => member.memberId === state.hostMemberId)?.displayName ?? null;
+  const settingUpGame = state.settingUpGame ?? null;
   let noGameMessage = "As the host, you must select a game.";
   if (!state.amHost) {
     noGameMessage =
@@ -181,10 +183,14 @@ export function PartyLobby({
       </section>
       <ShareGamesCard />
       <section
-        aria-label={playedTitle !== null ? "Thanks for playing" : "Welcome"}
+        aria-label={
+          settingUpGame === null && playedTitle !== null ? "Thanks for playing" : "Welcome"
+        }
         className="glass flex flex-col items-center justify-center gap-3 rounded-2xl p-5 text-center"
       >
-        {playedTitle !== null ? (
+        {settingUpGame !== null ? (
+          <LoadingState label={`Setting up ${settingUpGame}…`} className="p-4" />
+        ) : playedTitle !== null ? (
           <>
             <h2 className="text-xl font-black">
               Thanks for playing {playedTitle} on <span className="text-primary">rocketcrab</span>!
