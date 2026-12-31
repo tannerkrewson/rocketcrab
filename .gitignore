@@ -30,4 +30,3 @@ test-results/
 
 # Cloudflare build output and local state
 .cloudflare/
-.wrangler/
