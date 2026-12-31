@@ -10,8 +10,8 @@
   "scripts": {
     "dev": "concurrently -k -n nova,runtime,api -c blue,magenta,green \"npm run dev --workspace @rocketcrab/nova\" \"npm run dev --workspace @rocketcrab/runtime\" \"npm run dev:api\"",
     "gen-certs": "node scripts/gen-certs.mjs",
-    "dev:https": "concurrently -k -n nova,runtime,api -c blue,magenta,green \"npm run dev:https --workspace @rocketcrab/nova -- --host\" \"npm run dev:https --workspace @rocketcrab/runtime -- --host\" \"npm run dev:api -- --local-protocol https --https-key-path .certs/localhost-key.pem --https-cert-path .certs/localhost-cert.pem\"",
-    "dev:api": "npx --yes wrangler@4.177.0 dev --config deploy/nova/wrangler.toml --var TURNSTILE_REQUIRED:false --var CODE_HMAC_SECRET:local-dev-only --assets apps/nova/public",
+    "dev:https": "concurrently -k -n nova,runtime,api -c blue,magenta,green \"npm run dev:https --workspace @rocketcrab/nova -- --host\" \"npm run dev:https --workspace @rocketcrab/runtime -- --host\" \"npm run dev:api -- --mode https\"",
+    "dev:api": "vite dev deploy/nova",
     "build": "npm run build --workspaces --if-present",
     "format": "oxfmt --write .",
     "format:check": "oxfmt --check .",
@@ -32,21 +32,28 @@
     "prepare": "lefthook install"
   },
   "devDependencies": {
+    "@cloudflare/vite-plugin": "2.2.3",
     "@playwright/test": "1.66.1",
     "@trystero-p2p/ws-relay": "0.27.0",
     "@types/node": "26.6.12",
+    "cf": "1.4.0",
     "concurrently": "10.1.0",
     "lefthook": "2.3.3",
     "oxfmt": "0.84.0",
     "oxlint": "1.99.0",
     "typescript": "7.1.2",
+    "vite": "8.4.5",
     "ws": "8.23.4"
+  },
+  "overrides": {
+    "ws": "$ws"
   },
   "engines": {
     "node": ">=22"
   },
   "packageManager": "npm@11.21.3",
   "allowScripts": {
-    "lefthook@2.3.3": true
+    "lefthook@2.3.3": true,
+    "workerd@1.20261217.1": true
   }
 }

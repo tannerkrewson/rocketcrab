@@ -2,14 +2,14 @@
 
 Everything about running Nova on Cloudflare: what is deployed, how to
 deploy it, and what is left before launch. Record every change made outside
-the `wrangler.toml` files (dashboard, secrets, account) under **Live state**.
+the `cloudflare.config.ts` files (dashboard, secrets, account) under **Live state**.
 
 ## Deployment targets
 
-| Worker                              | Config                         | Origin                                                 |
-| ----------------------------------- | ------------------------------ | ------------------------------------------------------ |
-| App and party API (`rocketcrab`)    | `deploy/nova/wrangler.toml`    | `https://rocketcrab.com` (Custom Domain)               |
-| Game runtime (`rocketcrab-runtime`) | `deploy/runtime/wrangler.toml` | `https://rocketcrab-runtime.tannerkrewson.workers.dev` |
+| Worker                              | Config                                | Origin                                                 |
+| ----------------------------------- | ------------------------------------- | ------------------------------------------------------ |
+| App and party API (`rocketcrab`)    | `deploy/nova/cloudflare.config.ts`    | `https://rocketcrab.com` (Custom Domain)               |
+| Game runtime (`rocketcrab-runtime`) | `deploy/runtime/cloudflare.config.ts` | `https://rocketcrab-runtime.tannerkrewson.workers.dev` |
 
 Cloudflare account `f82d64d09da6cb5a0afa0120033a7e13`, zone `rocketcrab.com`.
 The app has no workers.dev URL. A Redirect Rule sends `kids.rocketcrab.com`
@@ -57,8 +57,14 @@ that deploy replaced (`apps/nova/src/lib/stale-build.ts`).
 
 Ask the owner before the first deploy of a Worker, deleting a Worker,
 changing plans or DNS, or touching `rocketcrab.com`. Manual deploys use the
-npm scripts pinned to Wrangler 4.161.0, and tag the Worker version with the
-commit when the working tree is clean:
+npm scripts, and tag the Worker version with the commit when the working tree
+is clean. They build with Vite and deploy with Cloudflare's `cf` CLI, both
+pinned in `package.json`; sign in once with `npx cf auth login`.
+
+The app Worker's Durable Object classes and storage types are declared under
+`exports` in its `cloudflare.config.ts`. To rename or delete one, read
+[Durable Object exports](https://developers.cloudflare.com/cf/wrangler/reference/#convert-durable-object-migrations)
+first: live data depends on it.
 
 ```sh
 npm run check:deploy     # builds Nova, checks CSP, dry-runs the combined Worker
@@ -78,11 +84,11 @@ curl -sS -o /dev/null -w '%{http_code}\n' -X POST "$APP/api/turn" -H "Origin: $A
 curl -sS -o /dev/null -w '%{http_code}\n' -X POST "$APP/api/code/lookup" -H "Origin: $APP" -d '{"code":"abcd"}'  # 403
 ```
 
-For local protocol checks, use separate Worker storage so the integration
-server can run alongside app development:
+For local protocol checks, `test` mode keeps nothing on disk, so the
+integration server can run alongside app development:
 
 ```sh
-npm run dev:api -- --port 2729 --inspector-port 2730 --persist-to .wrangler/protocol-checks
+npm run dev:api -- --mode test --port 2729
 ```
 
 Run `npm run test:api:integration` in another terminal.
@@ -90,11 +96,11 @@ Run `npm run test:api:integration` in another terminal.
 ### TURN secrets
 
 Provision a dedicated Realtime TURN key for the deployment. Store its ID
-and bearer token as Wrangler secrets on the Nova Worker:
+and bearer token as secrets on the Nova Worker:
 
 ```sh
-npx --yes wrangler@4.177.0 secret put TURN_KEY_ID --config deploy/nova/wrangler.toml
-npx --yes wrangler@4.177.0 secret put TURN_KEY_API_TOKEN --config deploy/nova/wrangler.toml
+npx cf workers secrets update TURN_KEY_ID --worker rocketcrab
+npx cf workers secrets update TURN_KEY_API_TOKEN --worker rocketcrab
 ```
 
 Keep the token in your credential store. Cloudflare returns it when the key is
@@ -110,7 +116,7 @@ one. Rotating it moves every live party to a new code at its next renewal
 (invite links keep working).
 
 ```sh
-openssl rand -base64 32 | npx --yes wrangler@4.177.0 secret put CODE_HMAC_SECRET --config deploy/nova/wrangler.toml
+openssl rand -base64 32 | npx cf workers secrets update CODE_HMAC_SECRET --worker rocketcrab --type secret_text
 ```
 
 The Invisible Turnstile widget `rocketcrab` allows `rocketcrab.com`.
@@ -222,7 +228,7 @@ secrets.
 
 - `rocketcrab.com` serves Nova since 2026-11-25. The app Worker
   `rocketcrab` (Custom Domain `rocketcrab.com`) holds `SignalHub`,
-  `TunnelPair` and `PartyCode` from one `v1` migration and the secrets
+  `TunnelPair` and `PartyCode` (SQLite storage) and the secrets
   `TURN_KEY_ID`, `TURN_KEY_API_TOKEN` (Realtime TURN key `rocketcrab-turn`),
   `TURNSTILE_SECRET_KEY` and `CODE_HMAC_SECRET`. The runtime frames only
   `https://rocketcrab.com`.

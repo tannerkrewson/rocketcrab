@@ -48,7 +48,7 @@ VITE_RUNTIME_ORIGIN="https://$LAN_IP:2723" VITE_MAIN_ORIGIN="https://$LAN_IP:272
 ```
 
 Open the app on port 2722. The Vite server proxies `/api`, including WebSockets,
-to Wrangler on port 2724 over the local loopback interface.
+to the local Worker on port 2724 over the local loopback interface.
 
 ## Layout
 

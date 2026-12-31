@@ -6,10 +6,11 @@
  * older runtime. Skipping an unchanged app matters: every app deploy restarts
  * its Durable Objects, which drops live signaling and tunnel sockets.
  */
-import { readFileSync } from "node:fs";
 import { spawnSync } from "node:child_process";
+import { cloudflareEnv, localBin } from "./cloudflare.mjs";
 
-const WRANGLER = ["--yes", "wrangler@4.177.0"];
+// The names in deploy/*/cloudflare.config.ts, runtime first.
+const WORKERS = { runtime: "rocketcrab-runtime", nova: "rocketcrab" };
 const SHA = /^[0-9a-f]{40}$/;
 
 // Files that never reach a deployed Worker.
@@ -35,32 +36,22 @@ function run(command, args, options = {}) {
   return result;
 }
 
-function workerName(target) {
-  const config = readFileSync(
-    new URL(`../deploy/${target}/wrangler.toml`, import.meta.url),
-    "utf8",
-  );
-  return /^name\s*=\s*"([^"]+)"/m.exec(config)[1];
+/** A read from Cloudflare's API. */
+function cf(...args) {
+  const result = run(localBin("cf"), ["workers", ...args], { env: cloudflareEnv });
+  if (result.status !== 0)
+    throw new Error(`cf workers ${args.join(" ")} failed:\n${result.stderr}`);
+  return JSON.parse(result.stdout);
 }
 
 /** The commit the Worker's live version was built from, or null if unknown. */
 function deployedSha(name) {
-  const list = run("npx", [...WRANGLER, "deployments", "list", "--name", name, "--json"]);
-  if (list.status !== 0) throw new Error(`Couldn't list ${name} deployments:\n${list.stderr}`);
-  const latest = JSON.parse(list.stdout).at(-1);
-  const version = latest?.versions?.toSorted((a, b) => b.percentage - a.percentage)[0];
+  // The newest deployment is first.
+  const [latest] = cf("deployments", "list", "--worker", name).deployments;
+  const version = latest?.versions.toSorted((a, b) => b.percentage - a.percentage)[0];
   if (version === undefined) return null;
-  const view = run("npx", [
-    ...WRANGLER,
-    "versions",
-    "view",
-    version.version_id,
-    "--name",
-    name,
-    "--json",
-  ]);
-  if (view.status !== 0) throw new Error(`Couldn't read ${name} version:\n${view.stderr}`);
-  const tag = JSON.parse(view.stdout).annotations?.["workers/tag"];
+  const { annotations } = cf("versions", "get", version.version_id, "--worker", name);
+  const tag = annotations?.["workers/tag"];
   return SHA.test(tag ?? "") ? tag : null;
 }
 
@@ -77,8 +68,7 @@ function needsDeploy(target, files) {
   return files.some((file) => !ignored.some((pattern) => pattern.test(file)));
 }
 
-for (const target of ["runtime", "nova"]) {
-  const name = workerName(target);
+for (const [target, name] of Object.entries(WORKERS)) {
   const since = deployedSha(name);
   const files = changedFiles(since);
   if (!needsDeploy(target, files)) {

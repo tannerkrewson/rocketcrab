@@ -7,7 +7,8 @@ import { defineConfig, devices } from "@playwright/test";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const hasCerts =
-  existsSync(path.join(here, "certs/key.pem")) && existsSync(path.join(here, "certs/cert.pem"));
+  existsSync(path.join(here, "../.certs/localhost-key.pem")) &&
+  existsSync(path.join(here, "../.certs/localhost-cert.pem"));
 const baseURL = hasCerts ? "https://localhost:2725" : "http://localhost:2725";
 const viteBin = path.join(here, "..", "node_modules", "vite", "bin", "vite.js");
 
@@ -28,11 +29,7 @@ export default defineConfig({
   projects: [{ name: "chromium", use: { ...devices["Desktop Chrome"] } }],
   webServer: [
     {
-      command:
-        "npm run dev:api -- --port 2726 --inspector-port 2728" +
-        (hasCerts
-          ? " --local-protocol https --https-key-path e2e-trystero/certs/key.pem --https-cert-path e2e-trystero/certs/cert.pem"
-          : ""),
+      command: "npm run dev:api -- --port 2726" + (hasCerts ? " --mode https" : " --mode test"),
       cwd: path.join(here, ".."),
       port: 2726,
       reuseExistingServer: !process.env.CI,

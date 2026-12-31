@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 import { readFileSync } from "node:fs";
 import { spawnSync } from "node:child_process";
+import { cloudflareEnv, localBin } from "./cloudflare.mjs";
 
 const target = process.argv[2];
 if (target !== "nova" && target !== "runtime") {
@@ -10,7 +11,7 @@ const origins = JSON.parse(
   readFileSync(new URL("../deploy/origins.json", import.meta.url), "utf8"),
 );
 const env = {
-  ...process.env,
+  ...cloudflareEnv,
   VITE_RUNTIME_ORIGIN: origins.runtime,
   VITE_MAIN_ORIGIN: origins.nova,
   VITE_GA_MEASUREMENT_ID: process.env.VITE_GA_MEASUREMENT_ID ?? "G-V569CH5H2D",
@@ -27,8 +28,8 @@ if (target === "nova" && sha !== null) env.VITE_APP_VERSION = sha.slice(0, 7);
 // uncommitted changes gets no tag, so the next CI deploy replaces it.
 const clean = git("status", "--porcelain").stdout === "";
 const tag = sha !== null && clean ? ["--tag", sha] : [];
-function run(command, args) {
-  const result = spawnSync(command, args, { env, stdio: "inherit" });
+function run(command, args, cwd) {
+  const result = spawnSync(command, args, { cwd, env, stdio: "inherit" });
   if (result.error) throw result.error;
   if (result.status !== 0) process.exit(result.status ?? 1);
 }
@@ -42,11 +43,12 @@ run("node", [
   "--main-origin",
   origins.nova,
 ]);
-run("npx", [
-  "--yes",
-  "wrangler@4.177.0",
-  "deploy",
-  "--config",
-  `deploy/${target}/wrangler.toml`,
-  ...(process.argv.includes("--dry-run") ? ["--dry-run"] : tag),
-]);
+// Vite puts the built app together with its Worker, and cf deploys exactly
+// that. `cf build` would do the same but refuses to run in a workspace root.
+const project = `deploy/${target}`;
+run(localBin("vite"), ["build"], project);
+run(
+  localBin("cf"),
+  ["deploy", "--prebuilt", ...(process.argv.includes("--dry-run") ? ["--dry-run"] : tag)],
+  project,
+);

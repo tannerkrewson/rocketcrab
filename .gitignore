@@ -28,5 +28,6 @@ test-results/
 .pi/
 .pi-subagents/
 
-# Wrangler local state
+# Cloudflare build output and local state
+.cloudflare/
 .wrangler/
